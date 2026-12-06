@@ -13,6 +13,7 @@ import { DUR, OPEN, CLOSE, TURNS, POST_CREDITS_AT } from './story.js';
 import * as HUD from './hud.js';
 import { createStudioIntro } from './intro.js';
 import { buildRoom } from './room.js';
+import { unlockSfx, updateSfx } from './sfx.js';
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
@@ -175,13 +176,14 @@ function lightsAt(t) {
   const sunrise  = seg(t, 30.8, 33.2);
   const coldNight = Math.max(isNight1 * (1 - seg(t, 18.4, 19.2)), isDawn0);
   const duskWarm = seg(t, 18.8, 25.6) * (1 - seg(t, 25.8, 26.5));
-  const shaadiBright = seg(t, POST_CREDITS_AT, POST_CREDITS_AT + 0.8);
+  const shaadiDim = seg(t, 40.05, 40.45) * (1 - seg(t, 41.50, 41.95));
+  const shaadiBright = seg(t, POST_CREDITS_AT + 1.0, POST_CREDITS_AT + 1.8);
   return {
-    sunI: lerp(1.42, 0.62, coldNight) + duskWarm * 0.25 + sunrise * 0.28 + shaadiBright * 0.12,
+    sunI: (lerp(1.42, 0.62, coldNight) + duskWarm * 0.25 + sunrise * 0.28 + shaadiBright * 0.14) * (1 - shaadiDim * 0.52),
     sunCol: new THREE.Color('#fff1d6').lerp(new THREE.Color('#6b8cff'), coldNight * 0.75).lerp(new THREE.Color('#ffaa5b'), duskWarm * 0.6 + sunrise * 0.5),
-    lampI: 0.40 + isNight1 * 0.30 + duskWarm * 0.25 + sunrise * 0.30,
-    hemiI: lerp(0.45, 0.22, coldNight) + sunrise * 0.12,
-    envI: lerp(0.60, 0.30, coldNight),
+    lampI: 0.40 + isNight1 * 0.30 + duskWarm * 0.25 + sunrise * 0.30 + shaadiBright * 0.15,
+    hemiI: (lerp(0.45, 0.22, coldNight) + sunrise * 0.12) * (1 - shaadiDim * 0.45),
+    envI: lerp(0.60, 0.30, coldNight) * (1 - shaadiDim * 0.35),
   };
 }
 
@@ -488,6 +490,7 @@ calmAudio.loop = true;
 calmAudio.volume = 0.28;
 
 const startCalmAudio = () => {
+  unlockSfx();
   if (calmAudio.paused) calmAudio.play().catch(() => {});
 };
 startCalmAudio();
@@ -593,6 +596,7 @@ function tick(now) {
   updateScrollCue();
 
   renderScene(curT, now * 0.001, flyU);
+  if (introDone) updateSfx(curT);
   requestAnimationFrame(tick);
 }
 renderScene(0, 0, 0);

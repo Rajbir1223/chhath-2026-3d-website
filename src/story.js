@@ -35,7 +35,8 @@ export const CAPTIONS = [
   [30.30, 33.15, 'First sunrise rays broke through cold mist for the final Arghya — pure cinema.', 'A NEW DAWN'],
   [34.20, 37.20, "To Tushar (the hardworker), our Vratis & Nihit's Toblerone babysitting treats…", 'खास पल • TRIBUTE'],
   [37.25, 40.25, 'Arya, Adi Bhaiya, Yash Bhaiya & Rahul Bhaiya — thank you for making it real.', 'GRATEFUL ALWAYS'],
-  [40.60, 45.00, "One last announcement: Next Grand Meet Up — Mohan Bhaiya's Shaadi!", 'STAY HAPPY & ALIVE'],
+  [40.10, 41.55, 'Before this story closes, there is one more moment to share…', 'ONE LAST THING'],
+  [41.65, 43.55, "Let's meet again at Mohan Bhaiya's Shaadi.", 'NEXT GRAND MEET UP'],
 ];
 
 // Typed Paper-Mario Speech Bubbles tied cleanly to scroll position

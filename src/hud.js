@@ -177,44 +177,44 @@ export function drawAction(x, t, list, W, H) {
 }
 
 export function drawEnd(x, t, W, H) {
-  const T0 = POST_CREDITS_AT;
-  if (t < T0) return;
+  const T0 = POST_CREDITS_AT + 1.0;
+  if (t < 40.10 || t > 44.15) return;
   const s = clamp(Math.min(W / 1440, H / 810), 0.45, 1.05);
-  const k = seg(t, T0, T0 + 0.45), k2 = back(seg(t, T0 + 0.45, T0 + 0.85), 2.1);
+  const waiting = t < T0;
+  const k = (waiting
+    ? seg(t, 40.10, 40.55) * (1 - seg(t, T0 - 0.18, T0))
+    : seg(t, T0, T0 + 0.52) * (1 - seg(t, 43.35, 44.05)));
+  if (k <= 0.002) return;
   x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-
-  x.save();
   x.translate(W * 0.5, 0); x.scale(s, s);
-  x.globalAlpha = k; x.translate(0, (1 - eo(k)) * 18);
-  x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 18;
-  x.font = '32px "Lilita One"'; x.lineWidth = 9; x.strokeStyle = INK;
-  x.strokeText('NEXT GRAND MEET UP', 0, 42); x.fillStyle = '#fda4af'; x.fillText('NEXT GRAND MEET UP', 0, 42);
-
-  x.font = '64px "Lilita One"'; x.lineWidth = 11; x.strokeStyle = INK;
-  x.strokeText("Mohan Bhaiya's Shaadi", 0, 92); x.fillStyle = '#fde047'; x.fillText("Mohan Bhaiya's Shaadi", 0, 92);
-  x.restore();
-
-  if (k2 > 0) {
-    x.save(); x.translate(W * 0.5, 136 * s); x.scale(s * k2, s * k2);
-    x.font = 'italic 34px "IM Fell English"'; x.lineWidth = 8; x.strokeStyle = 'rgba(30,20,14,0.82)';
-    x.strokeText("'Til then, stay happy and stay alive.", 0, 0);
-    x.fillStyle = '#fffaf0'; x.fillText("'Til then, stay happy and stay alive.", 0, 0);
-    x.restore();
-  }
-
-  x.save();
-  x.globalAlpha = seg(t, T0 + 0.55, T0 + 1.05) * 0.92;
-  x.lineWidth = Math.max(2.5, 4 * s); x.strokeStyle = 'rgba(20,12,8,0.88)';
-  const cfs = Math.round(clamp(W * 0.011, 10, 14));
-  let cy = Math.round(166 * s);
-  x.font = `${cfs}px Fredoka`;
-  for (const l of CREDITS) {
-    for (const wl of wrap(x, l, W * 0.90)) {
-      x.strokeText(wl, W * 0.5, cy);
-      x.fillStyle = 'rgba(255,248,235,0.95)'; x.fillText(wl, W * 0.5, cy);
-      cy += Math.round(cfs * 1.35);
+  x.globalAlpha = k; x.translate(0, (1 - eo(k)) * 16);
+  x.shadowColor = 'rgba(0,0,0,0.38)'; x.shadowBlur = 20;
+  if (waiting) {
+    x.font = '24px "Lilita One"'; x.fillStyle = 'rgba(255,250,240,0.82)';
+    x.fillText('BEFORE WE SAY GOODBYE', 0, 78);
+    x.font = '48px "IM Fell English"'; x.fillStyle = '#fffaf0';
+    x.fillText('One more moment…', 0, 132);
+    x.shadowBlur = 0; x.strokeStyle = 'rgba(253,230,138,0.58)'; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(-112, 174); x.lineTo(112, 174); x.stroke();
+  } else {
+    x.font = '26px "Lilita One"'; x.fillStyle = '#fda4af';
+    x.fillText('NEXT GRAND MEET UP', 0, 64);
+    x.font = '56px "Lilita One"'; x.lineWidth = 10; x.strokeStyle = INK;
+    x.strokeText("Mohan Bhaiya's Shaadi", 0, 120); x.fillStyle = '#fde68a'; x.fillText("Mohan Bhaiya's Shaadi", 0, 120);
+    x.font = '22px "IM Fell English"'; x.fillStyle = 'rgba(255,250,240,0.9)';
+    x.fillText("Let's meet again.", 0, 164);
+    const creditsAlpha = seg(t, T0 + 0.55, T0 + 1.05) * (1 - seg(t, 43.35, 44.05));
+    if (creditsAlpha > 0.01) {
+      x.globalAlpha = creditsAlpha * 0.92;
+      x.font = '14px Fredoka'; x.fillStyle = 'rgba(255,248,235,0.9)';
+      let y = 210;
+      for (const line of CREDITS) {
+        for (const part of wrap(x, line, W * 0.90 / s)) {
+          x.fillText(part, 0, y);
+          y += 20;
+        }
+      }
     }
   }
-  x.restore();
   x.restore();
 }
