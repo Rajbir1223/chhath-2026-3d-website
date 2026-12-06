@@ -1,0 +1,28 @@
+Chhath 2026: The Pop-Up Memoir (Scroll-Driven Interactive Website) — Credits & Sources
+==========================================================================================
+
+STORY, FAMILY PHOTOGRAPHS & SCRIPT
+- User Chhath 2026 (Aurangabad) family memoir archive (chhath2026-assets)
+
+ORIGINAL VISUALS & WEB ENGINE
+- Crafted cut-paper characters, Polaroid mounts, 5-spread pop-up stages,
+  custom cloth/brass cover and Three.js r170 real-time WebGL2 shader pipeline
+  (art.js, actors.js, book.js, cutmesh.js, sets.js, paper.js, post.js, hud.js, main.js)
+
+REAL DESK PROPS & LIGHTING — Poly Haven (polyhaven.com), CC0 1.0 (Public Domain)
+- HDRI: "Lythwood Lounge" (lythwood_lounge_2k.hdr) — https://polyhaven.com/a/lythwood_lounge
+- Texture: "American Walnut Veneer" (walnut_diff/nor/rough) — https://polyhaven.com/a/american_walnut_veneer
+- Model: "Desk Lamp Arm 01" (desk_lamp_arm_01) — https://polyhaven.com/a/desk_lamp_arm_01
+- Model: "Tea Set 01" (tea_set_01) — https://polyhaven.com/a/tea_set_01
+- Model: "Alarm Clock 01" (alarm_clock_01) — https://polyhaven.com/a/alarm_clock_01
+- Model: "Potted Plant 04" (potted_plant_04) — https://polyhaven.com/a/potted_plant_04
+
+CALM AMBIENCE AUDIO
+- Seamless 24 s calm ambient soundscape (assets/calm_ambience.mp3):
+  synthetic kalimba resonances + room/river breeze synthesis
+
+FONTS — SIL Open Font License 1.1 (OFL 1.1)
+- Fredoka, Lilita One, IM Fell English, Baloo 2 Bold Devanagari subset (self-hosted)
+
+LIBRARIES
+- Three.js r170 (MIT)

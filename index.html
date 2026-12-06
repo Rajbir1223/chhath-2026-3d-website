@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Chhath 2026: An interactive scroll-driven 3D paper pop-up memoir of our 4 days in Aurangabad.">
+  <meta name="theme-color" content="#8b1f27">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Chhath 2026: The Pop-Up Memoir">
+  <meta property="og:description" content="Scroll through our interactive 3D paper pop-up book capturing 4 unforgettable days of Chhath Puja 2026 in Aurangabad.">
+  <meta property="og:image" content="/assets/photos/usha_sunrise.jpg">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Chhath 2026: The Pop-Up Memoir</title>
+</head>
+<body>
+  <div id="scroll-spacer"></div>
+  <div id="viewport">
+    <div id="stage"></div>
+    <canvas id="ov"></canvas>
+  </div>
+  <div id="progress-bar"></div>
+  <div id="scroll-cue" aria-hidden="true">
+    <span>Scroll down to open</span>
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "chhath2026-popup-memoir",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scroll-driven 3D paper pop-up interactive memoir for Chhath 2026 (Aurangabad)",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
+  }
+}
