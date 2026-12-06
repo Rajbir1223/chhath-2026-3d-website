@@ -13,7 +13,7 @@ import { DUR, OPEN, CLOSE, TURNS, POST_CREDITS_AT } from './story.js';
 import * as HUD from './hud.js';
 import { createStudioIntro } from './intro.js';
 import { buildRoom } from './room.js';
-import { unlockSfx, updateSfx } from './sfx.js';
+import { startHum, updateHum, updateSfx } from './sfx.js';
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
@@ -585,18 +585,11 @@ function renderScene(t, idle = 0, flyU = 1) {
   HUD.drawEnd(OX, t, viewW, viewH);
 }
 
-// ---------- Scroll Controller & Always-On Calm Ambient Audio ----------
-const calmAudio = new Audio('/assets/calm_ambience.mp3');
-calmAudio.loop = true;
-calmAudio.volume = 0.28;
-
-const startCalmAudio = () => {
-  unlockSfx();
-  if (calmAudio.paused) calmAudio.play().catch(() => {});
-};
-startCalmAudio();
+// ---------- Scroll Controller & Gentle Humming Bed ----------
+const startAmbientHum = () => startHum();
+startAmbientHum();
 for (const evt of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) {
-  window.addEventListener(evt, startCalmAudio, { passive: true });
+  window.addEventListener(evt, startAmbientHum, { passive: true });
 }
 
 const progressBar = document.getElementById('progress-bar');
@@ -697,7 +690,10 @@ function tick(now) {
   updateScrollCue();
 
   renderScene(curT, now * 0.001, flyU);
-  if (introDone) updateSfx(curT);
+  if (introDone) {
+    updateHum(curT);
+    updateSfx(curT);
+  }
   requestAnimationFrame(tick);
 }
 renderScene(0, 0, 0);

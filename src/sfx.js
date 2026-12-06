@@ -1,6 +1,17 @@
 // Procedural Web Audio API Sound Effects (zero narration, zero external audio assets)
 let ctx = null;
 const fired = new Map();
+let hum = null;
+let humChord = -1;
+
+const HUM_CHORDS = [
+  [146.83, 185.00, 220.00], // D major
+  [130.81, 164.81, 196.00], // C major
+  [146.83, 174.61, 220.00], // D minor colour
+  [110.00, 146.83, 174.61], // A minor
+  [123.47, 146.83, 185.00], // B minor
+  [146.83, 185.00, 220.00], // resolve to D
+];
 
 function ensureCtx() {
   if (!ctx) {
@@ -13,6 +24,55 @@ function ensureCtx() {
 
 export function unlockSfx() {
   ensureCtx();
+}
+
+// A warm, wordless humming bed made from soft, vowel-shaped harmonics.
+// The slow chord changes follow the story while keeping the sound unobtrusive.
+export function startHum() {
+  const c = ensureCtx();
+  if (!c || hum) return;
+  const master = c.createGain();
+  master.gain.setValueAtTime(0.001, c.currentTime);
+  master.gain.linearRampToValueAtTime(0.62, c.currentTime + 2.8);
+  master.connect(c.destination);
+
+  const voices = HUM_CHORDS[0].map((frequency, index) => {
+    const oscillator = c.createOscillator();
+    const formant = c.createBiquadFilter();
+    const voiceGain = c.createGain();
+    const overtone = c.createOscillator();
+    const overtoneGain = c.createGain();
+    oscillator.type = 'triangle';
+    oscillator.frequency.value = frequency;
+    formant.type = 'lowpass';
+    formant.frequency.value = 900 + index * 110;
+    formant.Q.value = 0.45;
+    voiceGain.gain.value = 0.018;
+    overtone.type = 'sine';
+    overtone.frequency.value = frequency * 2;
+    overtoneGain.gain.value = 0.005;
+    oscillator.connect(formant).connect(voiceGain).connect(master);
+    overtone.connect(overtoneGain).connect(master);
+    oscillator.start();
+    overtone.start();
+    return { oscillator, overtone, voiceGain, overtoneGain };
+  });
+  hum = { master, voices };
+  humChord = 0;
+}
+
+export function updateHum(t) {
+  if (!hum || !ctx) return;
+  const marks = [0, 7.2, 18.35, 25.7, 33.2, 40.55];
+  let chord = 0;
+  for (let i = 1; i < marks.length; i++) if (t >= marks[i]) chord = i;
+  if (chord === humChord) return;
+  humChord = chord;
+  const now = ctx.currentTime;
+  HUM_CHORDS[chord].forEach((frequency, i) => {
+    hum.voices[i].oscillator.frequency.setTargetAtTime(frequency, now, 1.4);
+    hum.voices[i].overtone.frequency.setTargetAtTime(frequency * 2, now, 1.4);
+  });
 }
 
 function noiseBuffer(c, dur) {
@@ -118,6 +178,22 @@ function playSuspense() {
   o.start(now); o.stop(now + 1.22);
 }
 
+function playWarmChime() {
+  const c = ensureCtx(); if (!c) return;
+  const now = c.currentTime;
+  for (const [ratio, peak] of [[1, 0.035], [2.01, 0.012], [2.98, 0.006]]) {
+    const oscillator = c.createOscillator();
+    const gain = c.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(587.33 * ratio, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45 / Math.sqrt(ratio));
+    oscillator.connect(gain).connect(c.destination);
+    oscillator.start(now); oscillator.stop(now + 1.5 / Math.sqrt(ratio));
+  }
+}
+
 function playBookClose() {
   const c = ensureCtx(); if (!c) return;
   const now = c.currentTime;
@@ -132,16 +208,20 @@ function playBookClose() {
 const CUES = [
   ['open', 0.90, () => playPaper(0.35, 1100, 0.11)],
   ['train', 2.65, playTrainWhistle],
+  ['morning-chime', 5.65, playWarmChime],
   ['turn0', 7.25, () => playPaper(0.26, 1500, 0.12)],
   ['alarm', 8.65, playAlarmBell],
   ['turn1', 18.40, () => playPaper(0.26, 1500, 0.12)],
   ['splash', 22.80, playSplash],
+  ['ritual-chime', 20.05, playWarmChime],
   ['turn2', 25.75, () => playPaper(0.26, 1500, 0.12)],
   ['fw1', 28.75, playFirework],
   ['fw2', 29.15, playFirework],
   ['fw3', 29.55, playFirework],
+  ['sunrise-chime', 31.05, playWarmChime],
   ['turn3', 33.25, () => playPaper(0.26, 1500, 0.12)],
-  ['finale', 40.12, playSuspense],
+  ['finale-rise', 40.12, playSuspense],
+  ['finale-chime', 40.65, playWarmChime],
   ['close', 44.35, playBookClose],
 ];
 
@@ -150,7 +230,7 @@ export function updateSfx(t) {
   const nowMs = performance.now();
   for (const [id, cueT, fn] of CUES) {
     const crossed = (prevT < cueT && t >= cueT) || (prevT > cueT && t <= cueT && Math.abs(t - cueT) < 0.25);
-    if (crossed) {
+    if (crossed && Math.abs(t - cueT) < 0.9) {
       const last = fired.get(id) || 0;
       if (nowMs - last > 900) {
         fired.set(id, nowMs);
