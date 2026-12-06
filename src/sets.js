@@ -149,6 +149,8 @@ function popper(list, spread, parent, item, x, y, z, o = {}) {
   const rec = {
     g, m, spread, d: o.d ?? 0, tStart: o.tStart ?? null, tEnd: o.tEnd ?? null,
     dir: o.dir ?? (z > 0.15 ? -1 : 1), sway: o.sway || 0, ph: o.ph ?? x * 40, pop: o.pop !== false,
+    photo: item.photoSource ? { image: item.photoSource, label: item.photoLabel || 'Photo' } : null,
+    photoMesh: item.photoSource ? m.userData.front : null,
   };
   list.push(rec);
   return rec;

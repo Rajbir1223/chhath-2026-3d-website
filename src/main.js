@@ -143,7 +143,103 @@ const SPREAD = [
   { sky: PT.sky4, ground: PT.ground4 },
 ];
 const { L: POPS, ex: EX } = buildSets(book, photos);
+const PHOTO_CARDS = POPS.filter(r => r.photo && r.photoMesh);
+const photoRaycaster = new THREE.Raycaster();
+const photoPointer = new THREE.Vector2();
+let hoveredPhoto = null;
+let activeSpread = 0;
 buildSlats(book, PT.sky1day, PT.sky1night, EX);
+
+// Scene-scoped photo viewer: only cards belonging to the currently open spread are navigable.
+const viewer = document.getElementById('photo-viewer');
+const viewerImage = document.getElementById('photo-viewer-image');
+const viewerTitle = document.getElementById('photo-viewer-title');
+const viewerCount = document.getElementById('photo-viewer-count');
+const viewerThumbs = document.getElementById('photo-viewer-thumbs');
+let galleryItems = [];
+let galleryIndex = 0;
+
+function showGalleryItem(index) {
+  if (!galleryItems.length) return;
+  galleryIndex = (index + galleryItems.length) % galleryItems.length;
+  const item = galleryItems[galleryIndex];
+  viewerImage.classList.add('changing');
+  viewerImage.src = item.photo.image.src;
+  viewerImage.alt = item.photo.label;
+  viewerTitle.textContent = item.photo.label;
+  viewerCount.textContent = `${galleryIndex + 1} / ${galleryItems.length}`;
+  [...viewerThumbs.children].forEach((thumb, i) => {
+    thumb.classList.toggle('active', i === galleryIndex);
+    thumb.setAttribute('aria-current', i === galleryIndex ? 'true' : 'false');
+  });
+  requestAnimationFrame(() => viewerImage.classList.remove('changing'));
+}
+
+function openGallery(selected) {
+  galleryItems = PHOTO_CARDS.filter(r => r.spread === activeSpread && r.g.visible && r.photo?.image);
+  if (!galleryItems.length) return;
+  galleryIndex = Math.max(0, galleryItems.indexOf(selected));
+  viewerThumbs.replaceChildren(...galleryItems.map((r, i) => {
+    const button = document.createElement('button');
+    button.className = 'photo-thumb';
+    button.type = 'button';
+    button.setAttribute('aria-label', `View ${r.photo.label}`);
+    const image = document.createElement('img');
+    image.src = r.photo.image.src;
+    image.alt = '';
+    button.append(image);
+    button.addEventListener('click', () => showGalleryItem(i));
+    return button;
+  }));
+  viewer.classList.remove('hidden');
+  viewer.setAttribute('aria-hidden', 'false');
+  showGalleryItem(galleryIndex);
+  viewer.querySelector('[data-gallery-close]').focus();
+}
+
+function closeGallery() {
+  viewer.classList.add('hidden');
+  viewer.setAttribute('aria-hidden', 'true');
+  renderer.domElement.focus?.();
+}
+
+viewer.querySelector('[data-gallery-close]').addEventListener('click', closeGallery);
+viewer.querySelector('[data-gallery-prev]').addEventListener('click', () => showGalleryItem(galleryIndex - 1));
+viewer.querySelector('[data-gallery-next]').addEventListener('click', () => showGalleryItem(galleryIndex + 1));
+viewer.addEventListener('click', e => { if (e.target === viewer) closeGallery(); });
+viewer.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+document.addEventListener('keydown', e => {
+  if (viewer.classList.contains('hidden')) return;
+  if (e.key === 'Escape') closeGallery();
+  if (e.key === 'ArrowLeft') showGalleryItem(galleryIndex - 1);
+  if (e.key === 'ArrowRight') showGalleryItem(galleryIndex + 1);
+});
+
+function photoAtPointer(event) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  photoPointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  photoRaycaster.setFromCamera(photoPointer, cam);
+  const active = PHOTO_CARDS.filter(r => r.spread === activeSpread && r.g.visible && r.photoMesh);
+  const hit = photoRaycaster.intersectObjects(active.map(r => r.photoMesh), false)[0]?.object;
+  return hit ? active.find(r => r.photoMesh === hit) || null : null;
+}
+
+renderer.domElement.tabIndex = 0;
+renderer.domElement.addEventListener('pointermove', event => {
+  if (!viewer.classList.contains('hidden')) return;
+  hoveredPhoto = photoAtPointer(event);
+  renderer.domElement.style.cursor = hoveredPhoto ? 'pointer' : 'default';
+});
+renderer.domElement.addEventListener('pointerleave', () => {
+  hoveredPhoto = null;
+  renderer.domElement.style.cursor = 'default';
+});
+renderer.domElement.addEventListener('click', event => {
+  if (viewer.classList.contains('hidden')) {
+    const selected = photoAtPointer(event);
+    if (selected) openGallery(selected);
+  }
+});
 
 // ---------- Cast ----------
 const narrator = makeActor({ top: '#d97706', topS: '#92400e', pants: '#1e3a5f', glasses: true, prop: 'suitcase' }, 0.042);
@@ -335,6 +431,7 @@ function renderScene(t, idle = 0, flyU = 1) {
 
   let spread = 0;
   for (let i = 0; i < TURNS.length; i++) if (t >= TURNS[i][0] + 0.22) spread = i + 1;
+  activeSpread = spread;
   let turning = -1;
   for (let i = 0; i < TURNS.length; i++) if (t >= TURNS[i][0] + 0.22 && t < TURNS[i][1] - 0.05) turning = i;
 
@@ -355,6 +452,10 @@ function renderScene(t, idle = 0, flyU = 1) {
   }
 
   updatePops(POPS, t);
+  for (const r of PHOTO_CARDS) {
+    const scale = lerp(r.g.scale.x || 1, r === hoveredPhoto && r.g.visible ? 1.055 : 1, 0.22);
+    r.g.scale.setScalar(scale);
+  }
 
   EX.train.g.position.x = lerp(-0.14, 0.06, eio(seg(t, 2.35, 5.2)));
 

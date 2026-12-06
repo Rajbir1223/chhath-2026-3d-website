@@ -19,6 +19,23 @@
     <canvas id="ov"></canvas>
   </div>
   <div id="progress-bar"></div>
+  <section id="photo-viewer" class="hidden" aria-hidden="true" aria-label="Scene photos">
+    <div class="photo-viewer-panel" role="dialog" aria-modal="true" aria-labelledby="photo-viewer-title">
+      <button class="photo-viewer-close" type="button" data-gallery-close aria-label="Close photo viewer">×</button>
+      <div class="photo-viewer-main">
+        <button class="photo-viewer-nav previous" type="button" data-gallery-prev aria-label="Previous photo">‹</button>
+        <figure class="photo-viewer-figure">
+          <img id="photo-viewer-image" alt="">
+          <figcaption>
+            <span id="photo-viewer-title"></span>
+            <span id="photo-viewer-count"></span>
+          </figcaption>
+        </figure>
+        <button class="photo-viewer-nav next" type="button" data-gallery-next aria-label="Next photo">›</button>
+      </div>
+      <aside id="photo-viewer-thumbs" aria-label="Other photos in this scene"></aside>
+    </div>
+  </section>
   <div id="scroll-cue" aria-hidden="true">
     <span>Scroll down to open</span>
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>

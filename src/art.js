@@ -34,7 +34,7 @@ export function photoCard(img, label, wm, o = {}) {
   const hm = wm * cardAspect * (1 + labelH * 0.45) + wm * 0.06;
   const tapeCols = ['#ef4444', '#f59e0b', '#0d9488', '#ec4899'];
   const tapeCol = o.tape || tapeCols[(o.seed || 1) % tapeCols.length];
-  return cut(wm, hm, (x, w, h) => {
+  const card = cut(wm, hm, (x, w, h) => {
     const padX = w * borderRatio, padTop = w * borderRatio, padBot = h * (label ? 0.21 : 0.09);
     rr(x, 0, 14, w, h - 14, 18);
     sh(x, '#fcf8ed', LW);
@@ -65,6 +65,9 @@ export function photoCard(img, label, wm, o = {}) {
     sh(x, tapeCol, 4, INK);
     x.restore();
   }, { border: o.cutBorder ?? 12, ...o });
+  card.photoSource = img;
+  card.photoLabel = label;
+  return card;
 }
 
 // Standing cut-paper archway / signboard

@@ -1,5 +1,5 @@
 // Fully Responsive 2D Overlay HUD: Scales crisply for Phones, Tablets, Laptops & Wide Displays
-import { CAPTIONS, BUB, CHAPTERS, CREDITS, POST_CREDITS_AT } from './story.js';
+import { CAPTIONS, BUB, CHAPTERS, POST_CREDITS_AT } from './story.js';
 import { clamp, seg, back, ss, eo, lerp, TAU, mulberry } from './lib.js';
 
 const INK = '#3a2a24';
@@ -53,7 +53,7 @@ export function drawSubs(x, t, W, H) {
 export function drawBubbles(x, t, anchors, W, H) {
   const portrait = W < H;
   const s = clamp(W / 1450, 0.24, 0.92);
-  const fs = Math.round(clamp(portrait ? W * 0.030 : 34 * s, 10, 32));
+  const fs = Math.round(clamp((portrait ? W * 0.030 : 34 * s) * 0.92, 9, 30));
   const hiFs = Math.round(clamp(fs * 0.82, 9, 22));
   const padX = Math.round(clamp(24 * s, 8, 24));
   const padY = Math.round(clamp(14 * s, 5, 14));
@@ -177,60 +177,18 @@ export function drawAction(x, t, list, W, H) {
 }
 
 export function drawEnd(x, t, W, H) {
-  const T0 = POST_CREDITS_AT + 1.0;
-  if (t < 38.35 || t > 44.15) return;
+  const T0 = POST_CREDITS_AT;
+  if (t < T0 || t > 44.15) return;
   const s = clamp(Math.min(W / 1440, H / 810), 0.45, 1.05);
-  const waiting = t < T0;
-  const k = (waiting
-    ? seg(t, 38.35, 38.72) * (1 - seg(t, T0 - 0.18, T0))
-    : seg(t, T0, T0 + 0.52) * (1 - seg(t, 43.35, 44.05)));
+  const k = seg(t, T0, T0 + 0.45) * (1 - seg(t, 43.35, 44.05));
   if (k <= 0.002) return;
   x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.translate(W * 0.5, H * 0.34); x.scale(s, s);
-  x.globalAlpha = k; x.translate(0, (1 - eo(k)) * 12);
-  if (waiting) {
-    const messages = [
-      [38.35, 39.15, 'BEFORE THIS STORY ENDS'],
-      [39.15, 40.00, 'BEFORE WE SAY GOODBYE'],
-      [40.00, T0, "THERE'S ONE MORE THING"],
-    ];
-    const message = messages.find(([, end]) => t < end)?.[2] || messages[messages.length - 1][2];
-    const edge = messages.find(([, end]) => t < end)?.[1] || T0;
-    const fade = Math.min(seg(t, edge - 0.16, edge), 1 - seg(t, T0 - 0.18, T0));
-    x.globalAlpha *= fade;
-    x.font = '300 22px Arial, sans-serif';
-    x.fillStyle = 'rgba(232,231,227,0.92)';
-    x.shadowColor = 'rgba(255,255,255,0.18)'; x.shadowBlur = 14;
-    const tracking = 3.2;
-    const width = x.measureText(message).width + tracking * (message.length - 1);
-    let cx = -width / 2;
-    for (const char of message) {
-      x.fillText(char, cx, 0);
-      cx += x.measureText(char).width + tracking;
-    }
-    x.shadowBlur = 0;
-    x.strokeStyle = 'rgba(232,231,227,0.48)'; x.lineWidth = 1;
-    x.beginPath(); x.moveTo(-62, 31); x.lineTo(62, 31); x.stroke();
-  } else {
-    x.shadowColor = 'rgba(0,0,0,0.38)'; x.shadowBlur = 20;
-    x.font = '26px "Lilita One"'; x.fillStyle = '#fda4af';
-    x.fillText('NEXT GRAND MEET UP', 0, 0);
-    x.font = '56px "Lilita One"'; x.lineWidth = 10; x.strokeStyle = INK;
-    x.strokeText("Mohan Bhaiya's Shaadi", 0, 56); x.fillStyle = '#fde68a'; x.fillText("Mohan Bhaiya's Shaadi", 0, 56);
-    x.font = '22px "IM Fell English"'; x.fillStyle = 'rgba(255,250,240,0.9)';
-    x.fillText("Let's meet again.", 0, 100);
-    const creditsAlpha = seg(t, T0 + 0.55, T0 + 1.05) * (1 - seg(t, 43.35, 44.05));
-    if (creditsAlpha > 0.01) {
-      x.globalAlpha = creditsAlpha * 0.92;
-      x.font = '14px Fredoka'; x.fillStyle = 'rgba(255,248,235,0.9)';
-      let y = 146;
-      for (const line of CREDITS) {
-        for (const part of wrap(x, line, W * 0.90 / s)) {
-          x.fillText(part, 0, y);
-          y += 20;
-        }
-      }
-    }
-  }
+  x.translate(W * 0.5, 0); x.scale(s, s);
+  x.globalAlpha = k; x.translate(0, (1 - eo(k)) * 18);
+  x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 18;
+  x.font = '32px "Lilita One"'; x.lineWidth = 9; x.strokeStyle = INK;
+  x.strokeText('NEXT GRAND MEET UP', 0, 42); x.fillStyle = '#fda4af'; x.fillText('NEXT GRAND MEET UP', 0, 42);
+  x.font = '64px "Lilita One"'; x.lineWidth = 11; x.strokeStyle = INK;
+  x.strokeText("Mohan Bhaiya's Shaadi", 0, 92); x.fillStyle = '#fde047'; x.fillText("Mohan Bhaiya's Shaadi", 0, 92);
   x.restore();
 }
