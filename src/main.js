@@ -573,8 +573,6 @@ function renderScene(t, idle = 0, flyU = 1) {
 
   const actions = [
     { t0: 8.95, t1: 10.50, text: 'LATE!', p: toScreen(new THREE.Vector3(0.11, PG + 0.028, 0.145)), col: ['#fde047', '#ef4444'] },
-    { t0: 15.20, t1: 16.80, text: 'SAVED!', p: toScreen(new THREE.Vector3(0.06, PG + 0.04, 0.14)), col: ['#60a5fa', '#2563eb'] },
-    { t0: 22.85, t1: 24.45, text: 'SPLASH!', p: toScreen(new THREE.Vector3(0.08, PG + 0.04, 0.17)), col: ['#bae6fd', '#0284c7'] },
     { t0: 28.80, t1: 30.35, text: 'BOOM!', p: toScreen(new THREE.Vector3(0.11, PG + 0.065, 0.09)), col: ['#fde047', '#f43f5e'] },
   ];
 
