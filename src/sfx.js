@@ -6,12 +6,14 @@ let humChord = -1;
 
 const HUM_CHORDS = [
   [146.83, 185.00, 220.00], // D major
-  [130.81, 164.81, 196.00], // C major
-  [146.83, 174.61, 220.00], // D minor colour
-  [110.00, 146.83, 174.61], // A minor
+  [146.83, 196.00, 246.94], // G major
+  [110.00, 164.81, 220.00], // A sus
+  [146.83, 185.00, 220.00], // D major
   [123.47, 146.83, 185.00], // B minor
   [146.83, 185.00, 220.00], // resolve to D
 ];
+const HUM_MELODY = [293.66, 369.99, 440.00, 369.99, 329.63, 293.66, 246.94, null, 220.00, 293.66, 369.99, 329.63, 293.66, 246.94, 220.00, null];
+const HUM_STEP = 0.74;
 
 function ensureCtx() {
   if (!ctx) {
@@ -57,7 +59,24 @@ export function startHum() {
     overtone.start();
     return { oscillator, overtone, voiceGain, overtoneGain };
   });
-  hum = { master, voices };
+  const lead = c.createOscillator();
+  const leadTone = c.createBiquadFilter();
+  const leadFormant = c.createBiquadFilter();
+  const leadGain = c.createGain();
+  const leadOvertone = c.createOscillator();
+  const overtoneGain = c.createGain();
+  lead.type = 'triangle';
+  lead.frequency.value = HUM_MELODY[0];
+  leadTone.type = 'lowpass'; leadTone.frequency.value = 1050; leadTone.Q.value = 0.35;
+  leadFormant.type = 'bandpass'; leadFormant.frequency.value = 740; leadFormant.Q.value = 0.55;
+  leadGain.gain.value = 0.026;
+  leadOvertone.type = 'sine'; leadOvertone.frequency.value = HUM_MELODY[0] * 2;
+  overtoneGain.gain.value = 0.004;
+  lead.connect(leadTone).connect(leadGain).connect(master);
+  lead.connect(leadFormant).connect(leadGain);
+  leadOvertone.connect(overtoneGain).connect(master);
+  lead.start(); leadOvertone.start();
+  hum = { master, voices, lead, leadOvertone, leadGain, overtoneGain, melodyStep: -1 };
   humChord = 0;
 }
 
@@ -66,13 +85,27 @@ export function updateHum(t) {
   const marks = [0, 7.2, 18.35, 25.7, 33.2, 40.55];
   let chord = 0;
   for (let i = 1; i < marks.length; i++) if (t >= marks[i]) chord = i;
-  if (chord === humChord) return;
-  humChord = chord;
   const now = ctx.currentTime;
-  HUM_CHORDS[chord].forEach((frequency, i) => {
-    hum.voices[i].oscillator.frequency.setTargetAtTime(frequency, now, 1.4);
-    hum.voices[i].overtone.frequency.setTargetAtTime(frequency * 2, now, 1.4);
-  });
+  if (chord !== humChord) {
+    humChord = chord;
+    HUM_CHORDS[chord].forEach((frequency, i) => {
+      hum.voices[i].oscillator.frequency.setTargetAtTime(frequency, now, 1.4);
+      hum.voices[i].overtone.frequency.setTargetAtTime(frequency * 2, now, 1.4);
+    });
+  }
+  const step = Math.floor(now / HUM_STEP) % HUM_MELODY.length;
+  if (step === hum.melodyStep) return;
+  hum.melodyStep = step;
+  const note = HUM_MELODY[step];
+  if (note) {
+    hum.lead.frequency.setTargetAtTime(note, now, 0.11);
+    hum.leadOvertone.frequency.setTargetAtTime(note * 2, now, 0.11);
+    hum.leadGain.gain.setTargetAtTime(0.026, now, 0.08);
+    hum.overtoneGain.gain.setTargetAtTime(0.004, now, 0.08);
+  } else {
+    hum.leadGain.gain.setTargetAtTime(0.001, now, 0.12);
+    hum.overtoneGain.gain.setTargetAtTime(0.001, now, 0.12);
+  }
 }
 
 function noiseBuffer(c, dur) {
