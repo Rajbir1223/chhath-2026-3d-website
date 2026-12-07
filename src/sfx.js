@@ -3,6 +3,8 @@ let ctx = null;
 const fired = new Map();
 let hum = null;
 let humChord = -1;
+let audioAuthorized = false;
+let humFadeUntil = 0;
 
 const HUM_CHORDS = [
   [146.83, 185.00, 220.00], // D major
@@ -15,28 +17,77 @@ const HUM_CHORDS = [
 const HUM_MELODY = [293.66, 369.99, 440.00, 369.99, 329.63, 293.66, 246.94, null, 220.00, 293.66, 369.99, 329.63, 293.66, 246.94, 220.00, null];
 const HUM_STEP = 0.74;
 
+function playSilentUnlock(c) {
+  try {
+    const b = c.createBuffer(1, 1, c.sampleRate);
+    const s = c.createBufferSource();
+    s.buffer = b;
+    s.connect(c.destination);
+    s.start(0);
+  } catch {}
+}
+
+function getReadyCtx() {
+  if (!audioAuthorized || !ctx || document.hidden) return null;
+  if (ctx.state !== 'running') return null;
+  return ctx;
+}
+
 function ensureCtx() {
+  return getReadyCtx();
+}
+
+export function isAudioUnlocked() {
+  return audioAuthorized && !!ctx && ctx.state === 'running';
+}
+
+export function unlockSfx(onRunning) {
+  audioAuthorized = true;
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) ctx = new AC();
   }
-  if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
-  return ctx;
+  if (!ctx) return false;
+  playSilentUnlock(ctx);
+  if (ctx.state === 'suspended') {
+    ctx.resume().then(() => {
+      if (ctx.state === 'running' && onRunning) onRunning();
+    }).catch(() => {});
+  } else if (ctx.state === 'running' && onRunning) {
+    onRunning();
+  }
+  return ctx.state === 'running';
 }
 
-export function unlockSfx() {
-  ensureCtx();
+export function suspendSfx() {
+  if (ctx && ctx.state === 'running') {
+    ctx.suspend().catch(() => {});
+  }
+}
+
+export function resumeSfx(onRunning) {
+  if (!audioAuthorized || !ctx || document.hidden) return;
+  if (ctx.state === 'suspended') {
+    ctx.resume().then(() => {
+      if (ctx.state === 'running' && onRunning) onRunning();
+    }).catch(() => {});
+  } else if (ctx.state === 'running' && onRunning) {
+    onRunning();
+  }
 }
 
 // A warm, wordless humming bed made from soft, vowel-shaped harmonics.
 // The slow chord changes follow the story while keeping the sound unobtrusive.
 export function startHum() {
-  const c = ensureCtx();
-  if (!c || hum) return;
+  const c = getReadyCtx();
+  if (!c || hum) return false;
+  const now = c.currentTime;
   const master = c.createGain();
-  master.gain.setValueAtTime(0.001, c.currentTime);
-  master.gain.linearRampToValueAtTime(0.62, c.currentTime + 2.8);
+  master.gain.cancelScheduledValues(now);
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.linearRampToValueAtTime(0.62, now + 2.8);
   master.connect(c.destination);
+  humFadeUntil = now + 2.85;
 
   const voices = HUM_CHORDS[0].map((frequency, index) => {
     const oscillator = c.createOscillator();
@@ -76,16 +127,22 @@ export function startHum() {
   lead.connect(leadFormant).connect(leadGain);
   leadOvertone.connect(overtoneGain).connect(master);
   lead.start(); leadOvertone.start();
-  hum = { master, voices, lead, leadOvertone, leadGain, overtoneGain, melodyStep: -1 };
+  hum = { master, voices, lead, leadOvertone, leadGain, overtoneGain, melodyStep: -1, targetVol: 0.62 };
   humChord = 0;
+  return true;
 }
 
 export function updateHum(t) {
-  if (!hum || !ctx) return;
+  if (!hum || !ctx || ctx.state !== 'running' || document.hidden) return;
   const marks = [0, 7.2, 18.35, 25.7, 33.2, 40.55];
   let chord = 0;
   for (let i = 1; i < marks.length; i++) if (t >= marks[i]) chord = i;
   const now = ctx.currentTime;
+  const desiredVol = t >= 44.75 ? 0.0001 : 0.62;
+  if (now >= humFadeUntil && hum.targetVol !== desiredVol) {
+    hum.targetVol = desiredVol;
+    hum.master.gain.setTargetAtTime(desiredVol, now, desiredVol < 0.01 ? 0.65 : 0.85);
+  }
   if (chord !== humChord) {
     humChord = chord;
     HUM_CHORDS[chord].forEach((frequency, i) => {
@@ -343,11 +400,25 @@ const CUES = [
 ];
 
 let prevT = 0;
+export function resetSfxCursor(t = 0) {
+  prevT = t;
+}
+
 export function updateSfx(t) {
+  const stepDelta = Math.abs(t - prevT);
+  if (!audioAuthorized || !ctx || ctx.state !== 'running' || document.hidden) {
+    prevT = t;
+    return;
+  }
+  // Ignore fast programmatic jumps / large scroll catchups so skipped cues never burst all at once
+  if (stepDelta > 0.45) {
+    prevT = t;
+    return;
+  }
   const nowMs = performance.now();
   for (const [id, cueT, fn] of CUES) {
-    const crossed = (prevT < cueT && t >= cueT) || (prevT > cueT && t <= cueT && Math.abs(t - cueT) < 0.25);
-    if (crossed && Math.abs(t - cueT) < 0.9) {
+    const crossed = prevT < cueT && t >= cueT;
+    if (crossed && Math.abs(t - cueT) < 0.45) {
       const last = fired.get(id) || 0;
       if (nowMs - last > 900) {
         fired.set(id, nowMs);

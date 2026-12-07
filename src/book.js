@@ -77,10 +77,16 @@ function contactShadowTexture() {
   return tex;
 }
 
-export function coverCanvases() {
-  const w = 2048, h = Math.round(2048 * BD / BW);
-  const c = cv(w, h), x = c.getContext('2d');
-  const m = cv(w, h), y = m.getContext('2d');
+export function coverCanvases(scale = 1) {
+  const rw = 2048, rh = Math.round(2048 * BD / BW);
+  const cw = Math.round(rw * scale), ch = Math.round(rh * scale);
+  const w = rw, h = rh;
+  const c = cv(cw, ch), x = c.getContext('2d');
+  const m = cv(cw, ch), y = m.getContext('2d');
+  if (scale !== 1) {
+    x.scale(cw / rw, ch / rh);
+    y.scale(cw / rw, ch / rh);
+  }
 
   // Rich festive crimson book cloth weave
   x.fillStyle = '#8b1f27';

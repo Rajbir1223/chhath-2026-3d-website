@@ -23,37 +23,44 @@ const cocShader = {
     }`
 };
 
-const gatherShader = {
-  uniforms: { tIn: { value: null }, res: { value: new THREE.Vector2(1440, 810) }, maxCoc: { value: 11 } },
-  vertexShader: cocShader.vertexShader,
-  fragmentShader: `
-    varying vec2 vUv; uniform sampler2D tIn; uniform vec2 res; uniform float maxCoc;
-    void main(){
-      vec4 c0 = texture2D(tIn, vUv); float a0 = abs(c0.a);
-      if (a0 < 0.6 || maxCoc < 0.5) { gl_FragColor = vec4(c0.rgb, 1.); return; }
-      vec3 acc = c0.rgb / (a0*a0 + 1.); float wsum = 1. / (a0*a0 + 1.);
-      const int N = 20;
-      for (int i = 0; i < N; i++) {
-        float r = maxCoc * sqrt((float(i) + .5) / float(N));
-        float th = float(i) * 2.39996;
-        vec2 off = vec2(cos(th), sin(th)) * r / res;
-        vec4 s = texture2D(tIn, vUv + off);
-        float sa = abs(s.a);
-        if (s.a > c0.a) sa = min(sa, max(a0, 0.));
-        float w = smoothstep(r - 1.5, r + .5, sa) / (sa*sa + 1.);
-        acc += s.rgb * w; wsum += w;
-      }
-      gl_FragColor = vec4(acc / wsum, 1.);
-    }`
-};
+function makeGatherShader(taps) {
+  return {
+    uniforms: { tIn: { value: null }, res: { value: new THREE.Vector2(1440, 810) }, maxCoc: { value: 11 } },
+    vertexShader: cocShader.vertexShader,
+    fragmentShader: `
+      varying vec2 vUv; uniform sampler2D tIn; uniform vec2 res; uniform float maxCoc;
+      void main(){
+        vec4 c0 = texture2D(tIn, vUv); float a0 = abs(c0.a);
+        if (a0 < 0.6 || maxCoc < 0.5) { gl_FragColor = vec4(c0.rgb, 1.); return; }
+        vec3 acc = c0.rgb / (a0*a0 + 1.); float wsum = 1. / (a0*a0 + 1.);
+        const int N = ${taps};
+        for (int i = 0; i < N; i++) {
+          float r = maxCoc * sqrt((float(i) + .5) / float(N));
+          float th = float(i) * 2.39996;
+          vec2 off = vec2(cos(th), sin(th)) * r / res;
+          vec4 s = texture2D(tIn, vUv + off);
+          float sa = abs(s.a);
+          if (s.a > c0.a) sa = min(sa, max(a0, 0.));
+          float w = smoothstep(r - 1.5, r + .5, sa) / (sa*sa + 1.);
+          acc += s.rgb * w; wsum += w;
+        }
+        gl_FragColor = vec4(acc / wsum, 1.);
+      }`
+  };
+}
 
 class DofScenePass extends Pass {
-  constructor(scene, camera, w, h) {
-    super(); this.scene = scene; this.camera = camera; this.needsSwap = true;
-    this.rt = new THREE.WebGLRenderTarget(w, h, { samples: 2, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
+  constructor(scene, camera, w, h, mobile = false) {
+    super(); this.scene = scene; this.camera = camera; this.needsSwap = true; this.mobile = mobile;
+    const depthType = mobile ? THREE.UnsignedIntType : THREE.FloatType;
+    this.rt = new THREE.WebGLRenderTarget(w, h, {
+      samples: mobile ? 0 : 2,
+      type: THREE.HalfFloatType,
+      depthTexture: new THREE.DepthTexture(w, h, depthType)
+    });
     this.rtC = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
     this.coc = new FullScreenQuad(new THREE.ShaderMaterial(cocShader));
-    this.gat = new FullScreenQuad(new THREE.ShaderMaterial(gatherShader));
+    this.gat = new FullScreenQuad(new THREE.ShaderMaterial(makeGatherShader(mobile ? 6 : 20)));
     this.focus = 0.3; this.aper = 3.0; this.maxCoc = 11;
   }
   setSize(w, h) {
@@ -81,19 +88,24 @@ const vignetteShader = {
       c.rgb *= v * fade; c.rgb *= mix(vec3(1.), vec3(1.06, 1., .9), warm); gl_FragColor = c; }`
 };
 
-export function makePost(renderer, scene, camera, w, h) {
+export function makePost(renderer, scene, camera, w, h, { mobile = false } = {}) {
   const composer = new EffectComposer(renderer);
-  const dof = new DofScenePass(scene, camera, w, h);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.45, 1.90);
+  const dof = new DofScenePass(scene, camera, w, h, mobile);
+  const bloom = mobile ? null : new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.45, 1.90);
   const vig = new ShaderPass(vignetteShader);
   const out = new OutputPass();
-  composer.addPass(dof); composer.addPass(bloom); composer.addPass(vig); composer.addPass(out);
+  composer.addPass(dof);
+  if (bloom) composer.addPass(bloom);
+  composer.addPass(vig);
+  composer.addPass(out);
   return {
-    composer, dof, bloom, vig,
+    composer, dof,
+    bloom: bloom || { strength: 0, threshold: 2, resolution: new THREE.Vector2(w, h) },
+    vig,
     resize(cssW, cssH, dpr) {
       composer._pixelRatio = dpr;
       composer.setSize(cssW, cssH);
-      bloom.resolution.set(Math.max(1, Math.round(cssW * dpr)), Math.max(1, Math.round(cssH * dpr)));
+      if (bloom) bloom.resolution.set(Math.max(1, Math.round(cssW * dpr)), Math.max(1, Math.round(cssH * dpr)));
     }
   };
 }

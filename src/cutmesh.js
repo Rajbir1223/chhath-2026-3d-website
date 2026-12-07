@@ -1,10 +1,18 @@
 // Cut-paper Three.js primitives: art front, tinted plain paper back, alpha-mapped silhouette shadows, threads, instanced particles
 import * as THREE from 'three';
 
+let defaultAniso = 8;
+let useAlphaToCoverage = true;
+export function configureCutMesh({ anisotropy = 8, alphaToCoverage = true } = {}) {
+  defaultAniso = anisotropy;
+  useAlphaToCoverage = alphaToCoverage;
+}
+export const isAlphaToCoverageEnabled = () => useAlphaToCoverage;
+
 export function texOf(c, o = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = o.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = o.anisotropy ?? defaultAniso;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
@@ -15,8 +23,8 @@ const matCache = new Map();
 export function cutMats(tex, backCol = '#efe8da') {
   const k = tex.uuid + '|' + backCol;
   if (matCache.has(k)) return matCache.get(k);
-  const front = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: true, roughness: 0.88, side: THREE.FrontSide });
-  const back = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: true, roughness: 0.92, side: THREE.BackSide });
+  const front = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: useAlphaToCoverage, roughness: 0.88, side: THREE.FrontSide });
+  const back = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: useAlphaToCoverage, roughness: 0.92, side: THREE.BackSide });
   const bc = new THREE.Color(backCol);
   back.onBeforeCompile = s => {
     s.uniforms.backCol = { value: bc };

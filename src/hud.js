@@ -17,7 +17,7 @@ function wrap(x, text, maxW) {
   return lines;
 }
 
-export function drawSubs(x, t, W, H) {
+export function drawSubs(x, t, W, H, fast = false) {
   const s = clamp(Math.min(W / 1440, H / 810), 0.48, 1.25);
   const fs = Math.round(clamp(W * 0.025, 16, 38));
   const tagFs = Math.round(fs * 0.72);
@@ -39,7 +39,7 @@ export function drawSubs(x, t, W, H) {
       x.strokeStyle = 'rgba(28,18,12,0.86)'; x.strokeText(str, W * 0.5, yy);
       x.fillStyle = fill; x.fillText(str, W * 0.5, yy);
     };
-    x.shadowColor = 'rgba(0,0,0,0.42)'; x.shadowBlur = Math.round(12 * s);
+    if (!fast) { x.shadowColor = 'rgba(0,0,0,0.42)'; x.shadowBlur = Math.round(12 * s); }
     for (const l of lines) {
       out(l, y - (tag ? Math.round(tagFs * 1.15) : 0), `600 ${fs}px Fredoka`, Math.max(4, Math.round(fs * 0.24)));
       y += lineH;
@@ -176,7 +176,7 @@ export function drawAction(x, t, list, W, H) {
   }
 }
 
-export function drawEnd(x, t, W, H) {
+export function drawEnd(x, t, W, H, fast = false) {
   const T0 = POST_CREDITS_AT;
   if (t < T0 || t > 44.15) return;
   const s = clamp(Math.min(W / 1440, H / 810), 0.45, 1.05);
@@ -185,7 +185,7 @@ export function drawEnd(x, t, W, H) {
   x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   x.translate(W * 0.5, 0); x.scale(s, s);
   x.globalAlpha = k; x.translate(0, (1 - eo(k)) * 18);
-  x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 18;
+  if (!fast) { x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 18; }
   x.font = '32px "Lilita One"'; x.lineWidth = 9; x.strokeStyle = INK;
   x.strokeText('NEXT GRAND MEET UP', 0, 42); x.fillStyle = '#fda4af'; x.fillText('NEXT GRAND MEET UP', 0, 42);
   x.font = '64px "Lilita One"'; x.lineWidth = 11; x.strokeStyle = INK;

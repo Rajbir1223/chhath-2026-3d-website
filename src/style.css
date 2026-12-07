@@ -64,6 +64,7 @@ body {
 
 #scroll-spacer {
   height: 2200vh;
+  height: 2200svh;
   width: 100%;
 }
 
@@ -74,6 +75,7 @@ body {
   height: 100%;
   overflow: hidden;
   pointer-events: none;
+  contain: strict;
 }
 
 #stage,
@@ -100,7 +102,10 @@ body {
   top: 0;
   left: 0;
   height: 2px;
-  width: 0%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
   z-index: 20;
   pointer-events: none;
   background: linear-gradient(90deg, #f59e0b, #fde047, #fb7185);
@@ -234,12 +239,16 @@ body {
   font-weight: 500;
   letter-spacing: 0.05em;
   opacity: 0;
-  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+  will-change: opacity, transform;
+  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.45s;
 }
 
 #scroll-cue.visible {
   opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0) scale(1);
+  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
 }
 
 #scroll-cue svg {

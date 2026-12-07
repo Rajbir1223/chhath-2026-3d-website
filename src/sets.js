@@ -14,10 +14,14 @@ const gz = zm => (zm / BD) * PH;
 export const RISE = [OPEN[0] + 0.9, TURNS[0][1] - 0.15, TURNS[1][1] - 0.15, TURNS[2][1] - 0.15, TURNS[3][1] - 0.15];
 export const FOLD = [TURNS[0][0] - 0.25, TURNS[1][0] - 0.25, TURNS[2][0] - 0.25, TURNS[3][0] - 0.25, 43.00];
 
-function page(fn, seed) {
-  const c = cv(PW, PH), x = c.getContext('2d');
+function page(fn, seed, scale = 1) {
+  const cw = Math.round(PW * scale), ch = Math.round(PH * scale);
+  const c = cv(cw, ch), x = c.getContext('2d');
+  x.save();
+  if (scale !== 1) x.scale(cw / PW, ch / PH);
   fn(x);
-  x.save(); x.globalAlpha = 0.72; x.fillStyle = x.createPattern(GRAIN, 'repeat'); x.fillRect(0, 0, PW, PH); x.restore();
+  x.globalAlpha = 0.72; x.fillStyle = x.createPattern(GRAIN, 'repeat'); x.fillRect(0, 0, PW, PH);
+  x.restore();
   return c;
 }
 function grad(x, stops) {
@@ -54,24 +58,24 @@ function dots(x, seed, n, cols, y0 = 0, y1 = PH, r0 = 5, r1 = 11) {
   }
 }
 
-export function pages() {
+export function pages(scale = 1) {
   const P = {};
   P.sky0 = page(x => {
     grad(x, [[0, '#bae6fd'], [0.65, '#fef3c7'], [1, '#fde68a']]);
     softClouds(x, 3);
     x.beginPath(); x.arc(PW * 0.82, PH * 0.28, 100, 0, TAU); x.fillStyle = 'rgba(251,191,36,0.45)'; x.fill();
-  }, 1);
+  }, 1, scale);
   P.ground0 = page(x => {
     grad(x, [[0, '#ecd3b0'], [1, '#dbb280']]);
     x.fillStyle = '#94a3b8'; x.fillRect(0, gz(0.082), PW, 18);
     pathStroke(x, [[gx(-0.18), gz(0.11)], [gx(-0.08), gz(0.16)], [gx(0.02), gz(0.22)], [gx(0.05), gz(0.30)]], 110, '#f3e5cc', '#c7a477');
     dots(x, 5, 160, ['#f59e0b', '#ef4444', '#ffffff', '#fbbf24'], 0, PH, 5, 9);
-  }, 2);
+  }, 2, scale);
 
   P.sky1day = page(x => {
     grad(x, [[0, '#7dd3fc'], [0.7, '#e0f2fe'], [1, '#fef9c3']]);
     softClouds(x, 12, 'rgba(255,255,255,0.65)', 5);
-  }, 3);
+  }, 3, scale);
   P.sky1night = page(x => {
     grad(x, [[0, '#0f172a'], [0.65, '#1e1b4b'], [1, '#312e81']]);
     const R = mulberry(21);
@@ -80,14 +84,14 @@ export function pages() {
       x.fillStyle = `rgba(254,240,138,${0.35 + R() * 0.6})`; x.fill();
     }
     x.beginPath(); x.arc(PW * 0.82, PH * 0.24, 62, 0, TAU); x.fillStyle = '#fef9c3'; x.fill();
-  }, 4);
+  }, 4, scale);
   P.ground1 = page(x => {
     grad(x, [[0, '#29657a'], [1, '#1e4858']]);
     x.strokeStyle = 'rgba(255,255,255,0.08)'; x.lineWidth = 4;
     for (let i = 1; i < 10; i++) { x.beginPath(); x.moveTo(0, PH * i / 10); x.lineTo(PW, PH * i / 10); x.stroke(); }
     for (let i = 1; i < 14; i++) { x.beginPath(); x.moveTo(PW * i / 14, 0); x.lineTo(PW * i / 14, PH); x.stroke(); }
     dots(x, 7, 110, ['#fde047', '#38bdf8', '#fb7185'], 0, PH, 4, 8);
-  }, 5);
+  }, 5, scale);
 
   P.sky2 = page(x => {
     grad(x, [[0, '#7c2d12'], [0.4, '#ea580c'], [0.85, '#fb923c'], [1, '#fde047']]);
@@ -95,7 +99,7 @@ export function pages() {
     g.addColorStop(0, 'rgba(254,240,138,0.95)'); g.addColorStop(0.5, 'rgba(251,146,60,0.4)'); g.addColorStop(1, 'rgba(234,88,12,0)');
     x.fillStyle = g; x.fillRect(0, 0, PW, PH);
     x.beginPath(); x.arc(PW * 0.54, PH * 0.68, 95, 0, TAU); x.fillStyle = '#fef08a'; x.fill();
-  }, 6);
+  }, 6, scale);
   P.ground2 = page(x => {
     grad(x, [[0, '#d97706'], [0.28, '#f59e0b'], [0.35, '#1d4ed8'], [1, '#1e3a8a']]);
     const g = x.createLinearGradient(0, PH * 0.35, 0, PH);
@@ -106,7 +110,7 @@ export function pages() {
       const px = R() * PW, py = PH * (0.38 + R() * 0.58);
       x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + 28, py - 12, px + 56, py); x.stroke();
     }
-  }, 7);
+  }, 7, scale);
 
   P.sky3 = page(x => {
     grad(x, [[0, '#091538'], [0.5, '#1e3a8a'], [0.82, '#be185d'], [1, '#fb923c']]);
@@ -116,25 +120,25 @@ export function pages() {
       x.fillStyle = `rgba(255,255,255,${0.25 + R() * 0.6})`; x.fill();
     }
     x.beginPath(); x.arc(PW * 0.16, PH * 0.22, 46, 0, TAU); x.fillStyle = '#e0f2fe'; x.fill();
-  }, 8);
+  }, 8, scale);
   P.ground3 = page(x => {
     grad(x, [[0, '#1e293b'], [0.28, '#334155'], [0.34, '#0f766e'], [1, '#115e59']]);
     const g = x.createRadialGradient(PW * 0.5, PH * 0.25, 20, PW * 0.5, PH * 0.25, 900);
     g.addColorStop(0, 'rgba(251,146,60,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, PW, PH);
     dots(x, 42, 95, ['#99f6e4', '#fde047', '#f472b6'], PH * 0.35, PH, 4, 9);
-  }, 9);
+  }, 9, scale);
 
   P.sky4 = page(x => {
     grad(x, [[0, '#4c0519'], [0.65, '#881337'], [1, '#be123c']]);
     x.strokeStyle = '#eab308'; x.lineWidth = 8; x.strokeRect(48, 48, PW - 96, PH - 96);
     dots(x, 51, 160, ['#fde047', '#fda4af', '#fffbeb'], 0, PH, 4, 11);
-  }, 10);
+  }, 10, scale);
   P.ground4 = page(x => {
     grad(x, [[0, '#881337'], [1, '#4c0519']]);
     x.strokeStyle = '#eab308'; x.lineWidth = 8; x.strokeRect(48, 48, PW - 96, PH - 96);
     dots(x, 52, 120, ['#fde047', '#fda4af', '#f59e0b'], 0, PH, 5, 10);
-  }, 11);
+  }, 11, scale);
 
   return P;
 }

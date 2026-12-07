@@ -7,13 +7,19 @@ import { clamp, lerp, seg, ss, eio, eo, back, TAU, mulberry, track, spring } fro
 import { makeBook, coverCanvases, texOf, BW, BD, PG } from './book.js';
 import { pages, buildSets, buildSlats, updatePops, RISE, FOLD } from './sets.js';
 import { makeActor } from './actors.js';
-import { particles } from './cutmesh.js';
+import { particles, configureCutMesh } from './cutmesh.js';
 import { makePost } from './post.js';
 import { DUR, OPEN, CLOSE, TURNS, POST_CREDITS_AT } from './story.js';
 import * as HUD from './hud.js';
 import { createStudioIntro } from './intro.js';
 import { buildRoom } from './room.js';
-import { startHum, updateHum, updateSfx, unlockSfx } from './sfx.js';
+import { startHum, updateHum, updateSfx, unlockSfx, suspendSfx, resumeSfx, isAudioUnlocked, resetSfxCursor } from './sfx.js';
+
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches || false;
+const isMobileDevice = isCoarsePointer || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+configureCutMesh({ anisotropy: isMobileDevice ? 2 : 8, alphaToCoverage: !isMobileDevice });
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
@@ -24,33 +30,80 @@ let introT = 0;
 let introDone = false;
 let appAssetsReady = false;
 let introRequested = false;
+let fallbackAudioHooked = false;
+
+function detachAudioRetry() {
+  if (!fallbackAudioHooked) return;
+  fallbackAudioHooked = false;
+  window.removeEventListener('pointerdown', retryAudioGesture, true);
+  window.removeEventListener('touchend', retryAudioGesture, true);
+  window.removeEventListener('keydown', retryAudioGesture, true);
+}
+
+function retryAudioGesture() {
+  if (!introRequested || !appAssetsReady || !studioIntro || document.hidden) return;
+  unlockSfx(() => {
+    detachAudioRetry();
+    startHum();
+  });
+}
+
+function ensureHumPlayback() {
+  if (!introRequested || !appAssetsReady || !studioIntro || document.hidden) return;
+  if (isAudioUnlocked()) {
+    detachAudioRetry();
+    startHum();
+    return;
+  }
+  if (!fallbackAudioHooked) {
+    fallbackAudioHooked = true;
+    window.addEventListener('pointerdown', retryAudioGesture, { passive: true, capture: true });
+    window.addEventListener('touchend', retryAudioGesture, { passive: true, capture: true });
+    window.addEventListener('keydown', retryAudioGesture, { passive: true, capture: true });
+  }
+}
 
 function launchExperience() {
   if (!appAssetsReady || !introRequested || studioIntro) return;
   studioIntro = createStudioIntro(document.body);
   studioIntro.update(0);
-  startHum();
+  ensureHumPlayback();
   bootCover?.classList.add('leaving');
   window.setTimeout(() => bootCover?.remove(), 420);
 }
 
 bootStart?.addEventListener('click', () => {
   introRequested = true;
-  unlockSfx();
+  unlockSfx(() => {
+    if (appAssetsReady && studioIntro) {
+      detachAudioRetry();
+      startHum();
+    }
+  });
   bootStart.disabled = true;
   bootStart.textContent = appAssetsReady ? 'Starting…' : 'Preparing your story…';
   launchExperience();
 });
 
-let viewW = stageEl.clientWidth || window.innerWidth;
-let viewH = stageEl.clientHeight || window.innerHeight;
-let dpr = Math.min(1.5, window.devicePixelRatio || 1);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspendSfx();
+  else resumeSfx(ensureHumPlayback);
+});
+window.addEventListener('pagehide', suspendSfx);
+
+const getWebglDpr = () => Math.min(isMobileDevice ? 1.05 : 1.5, window.devicePixelRatio || 1);
+const getHudDpr = () => Math.min(1.5, window.devicePixelRatio || 1);
+
+let viewW = Math.max(1, stageEl.clientWidth || window.innerWidth);
+let viewH = Math.max(1, stageEl.clientHeight || window.innerHeight);
+let dpr = getWebglDpr();
+let hudDpr = getHudDpr();
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(dpr);
 renderer.setSize(viewW, viewH, false);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 0.94;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -58,31 +111,53 @@ stageEl.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(30, viewW / Math.max(1, viewH), 0.004, 30);
-const post = makePost(renderer, scene, cam, Math.max(1, Math.round(viewW * dpr)), Math.max(1, Math.round(viewH * dpr)));
+const post = makePost(renderer, scene, cam, Math.max(1, Math.round(viewW * dpr)), Math.max(1, Math.round(viewH * dpr)), { mobile: isMobileDevice });
+
+let appliedW = 0, appliedH = 0, appliedDpr = 0, resizeTimer = 0;
+function commitRenderSize(w, h, nextDpr, nextHudDpr) {
+  appliedW = w;
+  appliedH = h;
+  appliedDpr = nextDpr;
+  dpr = nextDpr;
+  hudDpr = nextHudDpr;
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h, false);
+  post.resize(w, h, dpr);
+  ov.width = Math.round(w * hudDpr);
+  ov.height = Math.round(h * hudDpr);
+  OX.setTransform(hudDpr, 0, 0, hudDpr, 0, 0);
+}
 
 function resizeAll() {
   viewW = Math.max(1, stageEl.clientWidth || document.documentElement.clientWidth);
   viewH = Math.max(1, stageEl.clientHeight || window.innerHeight);
-  dpr = Math.min(1.5, window.devicePixelRatio || 1);
-  renderer.setPixelRatio(dpr);
-  renderer.setSize(viewW, viewH, false);
-  post.resize(viewW, viewH, dpr);
+  const nextDpr = getWebglDpr();
+  const nextHudDpr = getHudDpr();
   cam.aspect = viewW / viewH;
-  ov.width = Math.round(viewW * dpr);
-  ov.height = Math.round(viewH * dpr);
-  OX.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cam.updateProjectionMatrix();
+
+  const widthChanged = Math.abs(viewW - appliedW) > 2;
+  const dprChanged = Math.abs(nextDpr - appliedDpr) > 0.01;
+  // On phones, scrolling collapses/expands the URL bar (changing height repeatedly); defer heavy WebGL RT reallocs until height settles
+  if (!isMobileDevice || appliedW === 0 || widthChanged || dprChanged) {
+    window.clearTimeout(resizeTimer);
+    commitRenderSize(viewW, viewH, nextDpr, nextHudDpr);
+  } else if (Math.abs(viewH - appliedH) > 2) {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      commitRenderSize(viewW, viewH, getWebglDpr(), getHudDpr());
+    }, 160);
+  }
 }
 window.addEventListener('resize', resizeAll, { passive: true });
 resizeAll();
 
-// ---------- Fonts & Curated Family Photographs ----------
+// ---------- Parallel Asset Preload (Fonts, Family Photographs, HDR & CC0 Props) ----------
 const fontList = [
   '500 40px Fredoka', '600 40px Fredoka', '700 40px Fredoka',
   '40px "Lilita One"', '40px "IM Fell English"', 'italic 40px "IM Fell English"',
   'bold 40px "Baloo 2"',
 ];
-await Promise.all(fontList.map(f => document.fonts.load(f, 'Chhath छठ २०२६ नहाय-खाय खरना संध्या अर्घ्य उषा').catch(() => {})));
-
 const PHOTO_NAMES = [
   'arrival_stairs', 'nahay_prep', 'dadi', 'babaji', 'kharna_nihit', 'kharna_stairs', 'kharna_night',
   'thekua_prep', 'sandhya_daura', 'sandhya_vratis', 'usha_arches', 'usha_sunrise', 'usha_family',
@@ -90,23 +165,40 @@ const PHOTO_NAMES = [
   'yash', 'funny_selfie', 'mohan_shaadi',
 ];
 const photos = {};
-await Promise.all(PHOTO_NAMES.map(name => new Promise(resolve => {
-  const img = new Image();
-  img.onload = () => { photos[name] = img; resolve(); };
-  img.onerror = () => resolve();
-  img.src = `/assets/photos/${name}.jpg`;
-})));
+const tl = new THREE.TextureLoader();
+const gl = new GLTFLoader();
 
-// ---------- Walnut Desk & CC0 Props ----------
-const hdr = await new RGBELoader().loadAsync('/assets/polyhaven/lythwood_lounge_2k.hdr');
+async function loadProp(url, x, z, s, ry) {
+  try {
+    const m = (await gl.loadAsync(url)).scene;
+    m.position.set(x, 0, z); m.scale.setScalar(s); m.rotation.y = ry;
+    m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    scene.add(m); return m;
+  } catch { return null; }
+}
+
+const [ , , hdr, lamp, , tea, realClock ] = await Promise.all([
+  Promise.all(fontList.map(f => document.fonts.load(f, 'Chhath छठ २०२६ नहाय-खाय खरना संध्या अर्घ्य उषा').catch(() => {}))),
+  Promise.all(PHOTO_NAMES.map(name => new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => { photos[name] = img; resolve(); };
+    img.onerror = () => resolve();
+    img.src = `/assets/photos/${name}.jpg`;
+  }))),
+  new RGBELoader().loadAsync('/assets/polyhaven/lythwood_lounge_2k.hdr'),
+  loadProp('/assets/polyhaven/desk_lamp_arm_01/desk_lamp_arm_01.gltf', -0.34, 0.43, 0.54, -0.76),
+  loadProp('/assets/potted_plant_04/potted_plant_04.gltf', 0.385, -0.02, 0.88, 0.4),
+  loadProp('/assets/polyhaven/tea_set_01/tea_set_01.gltf', 0, 0, 1, 0),
+  loadProp('/assets/alarm_clock_01/alarm_clock_01.gltf', -0.33, 0.14, 0.98, 0.78),
+]);
+
 hdr.mapping = THREE.EquirectangularReflectionMapping;
 scene.environment = hdr; scene.background = hdr; scene.backgroundBlurriness = 0.24;
 scene.backgroundRotation.set(0, 2.2, 0); scene.environmentRotation.set(0, 2.2, 0);
 
-const tl = new THREE.TextureLoader();
 const wt = n => {
   const t = tl.load(`/assets/polyhaven/walnut_${n}.jpg`);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.2, 1.4); t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.2, 1.4); t.anisotropy = isMobileDevice ? 2 : 8;
   return t;
 };
 const wdiff = wt('diff'), wnor = wt('nor'), wrough = wt('rough');
@@ -118,23 +210,11 @@ const desk = new THREE.Mesh(
 desk.position.set(0, -0.02, 0.28); desk.receiveShadow = true; scene.add(desk);
 const room = buildRoom(scene, { diff: wdiff, nor: wnor, rough: wrough });
 
-const gl = new GLTFLoader();
-async function loadProp(url, x, z, s, ry) {
-  try {
-    const m = (await gl.loadAsync(url)).scene;
-    m.position.set(x, 0, z); m.scale.setScalar(s); m.rotation.y = ry;
-    m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-    scene.add(m); return m;
-  } catch { return null; }
-}
-const lamp = await loadProp('/assets/polyhaven/desk_lamp_arm_01/desk_lamp_arm_01.gltf', -0.34, 0.43, 0.54, -0.76);
 if (lamp) lamp.traverse(o => {
   if (o.isMesh && o.material.name.includes('light')) {
     o.material = o.material.clone(); o.material.emissive = new THREE.Color('#ffd89c'); o.material.emissiveIntensity = 5.0;
   }
 });
-await loadProp('/assets/potted_plant_04/potted_plant_04.gltf', 0.385, -0.02, 0.88, 0.4);
-const tea = await loadProp('/assets/polyhaven/tea_set_01/tea_set_01.gltf', 0, 0, 1, 0);
 if (tea) {
   const keep = { tea_set_01_teapot_01: [0.365, 0.13, 0.5], tea_set_01_teapot_01_lid: [0.365, 0.13, 0.5], tea_set_01_cup_small_01: [0.325, 0.27, 2.2], tea_set_01_saucer_circular_04: [0.325, 0.27, 0] };
   const drop = [];
@@ -146,7 +226,6 @@ if (tea) {
   });
   drop.forEach(o => o.parent?.remove(o));
 }
-const realClock = await loadProp('/assets/alarm_clock_01/alarm_clock_01.gltf', -0.33, 0.14, 0.98, 0.78);
 if (realClock) realClock.traverse(o => {
   if (o.isMesh && o.material.name.includes('Glass')) {
     o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.18; o.material.roughness = 0.05; o.castShadow = false;
@@ -154,10 +233,11 @@ if (realClock) realClock.traverse(o => {
 });
 
 // ---------- Book & Five Spreads ----------
-const book = makeBook(coverCanvases());
+const texScale = isMobileDevice ? 0.625 : 1;
+const book = makeBook(coverCanvases(texScale));
 scene.add(book.root);
 
-const P = pages(), PT = {};
+const P = pages(texScale), PT = {};
 for (const k in P) PT[k] = texOf(P[k]);
 const SPREAD = [
   { sky: PT.sky0, ground: PT.ground0 },
@@ -250,10 +330,10 @@ function photoAtPointer(event) {
 
 renderer.domElement.tabIndex = 0;
 renderer.domElement.addEventListener('pointermove', event => {
-  if (!viewer.classList.contains('hidden')) return;
+  if (isMobileDevice || event.pointerType === 'touch' || !viewer.classList.contains('hidden')) return;
   hoveredPhoto = photoAtPointer(event);
   renderer.domElement.style.cursor = hoveredPhoto ? 'pointer' : 'default';
-});
+}, { passive: true });
 renderer.domElement.addEventListener('pointerleave', () => {
   hoveredPhoto = null;
   renderer.domElement.style.cursor = 'default';
@@ -276,20 +356,29 @@ const vaibhav  = makeActor({ top: '#0284c7', topS: '#0369a1', pants: '#1e293b', 
 const shinu    = makeActor({ top: '#ec4899', topS: '#be185d', pants: '#334155', prop: 'sparkler' }, 0.040);
 for (const a of [narrator, nanaji, mohan, harshit, vaibhav, shinu, ...vratis]) book.stage.add(a.root, a.shadow);
 
-// ---------- Optimized 2048x2048 Lighting ----------
+// ---------- Optimized Lighting & Adaptive Shadow Resolution ----------
+const shadowSize = isMobileDevice ? 1024 : 2048;
 const lampHead = new THREE.Vector3(-0.29, 0.37, 0.41);
 const spot = new THREE.SpotLight('#ffefd6', 0, 3, 0.78, 0.55, 2);
 spot.position.copy(lampHead); spot.target.position.set(0.02, 0, 0.16);
-spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -0.00008; spot.shadow.normalBias = 0.0005; spot.shadow.radius = 4;
+spot.castShadow = !isMobileDevice;
+if (spot.castShadow) {
+  spot.shadow.mapSize.set(shadowSize, shadowSize);
+  spot.shadow.bias = -0.00008; spot.shadow.normalBias = 0.0005; spot.shadow.radius = 4;
+}
 scene.add(spot, spot.target);
 const bulb = new THREE.PointLight('#ffcf94', 0, 0.7, 2); bulb.position.copy(lampHead).add(new THREE.Vector3(0, -0.02, 0)); scene.add(bulb);
 const sun = new THREE.DirectionalLight('#fff4e0', 0);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.0004; sun.shadow.radius = 3;
+sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.0004; sun.shadow.radius = isMobileDevice ? 2 : 3;
 Object.assign(sun.shadow.camera, { left: -0.45, right: 0.45, top: 0.45, bottom: -0.45, near: 0.1, far: 3 });
 scene.add(sun);
 const hemi = new THREE.HemisphereLight('#ffe9cc', '#6d5540', 0);
 scene.add(hemi);
 
+const _sunBaseCol = new THREE.Color('#fff1d6');
+const _sunNightCol = new THREE.Color('#6b8cff');
+const _sunDuskCol = new THREE.Color('#ffaa5b');
+const _lightsOut = { sunI: 0, sunCol: new THREE.Color('#fff1d6'), lampI: 0, hemiI: 0, envI: 0 };
 function lightsAt(t) {
   const isNight1 = seg(t, 12.1, 12.8);
   const isDawn0  = seg(t, 26.5, 30.8) * (1 - seg(t, 30.8, 32.8));
@@ -298,13 +387,12 @@ function lightsAt(t) {
   const duskWarm = seg(t, 18.8, 25.6) * (1 - seg(t, 25.8, 26.5));
   const shaadiDim = seg(t, 40.05, 40.45) * (1 - seg(t, 41.50, 41.95));
   const shaadiBright = seg(t, POST_CREDITS_AT + 1.0, POST_CREDITS_AT + 1.8);
-  return {
-    sunI: (lerp(1.42, 0.62, coldNight) + duskWarm * 0.25 + sunrise * 0.28 + shaadiBright * 0.14) * (1 - shaadiDim * 0.52),
-    sunCol: new THREE.Color('#fff1d6').lerp(new THREE.Color('#6b8cff'), coldNight * 0.75).lerp(new THREE.Color('#ffaa5b'), duskWarm * 0.6 + sunrise * 0.5),
-    lampI: 0.40 + isNight1 * 0.30 + duskWarm * 0.25 + sunrise * 0.30 + shaadiBright * 0.15,
-    hemiI: (lerp(0.45, 0.22, coldNight) + sunrise * 0.12) * (1 - shaadiDim * 0.45),
-    envI: lerp(0.60, 0.30, coldNight) * (1 - shaadiDim * 0.35),
-  };
+  _lightsOut.sunI = (lerp(1.42, 0.62, coldNight) + duskWarm * 0.25 + sunrise * 0.28 + shaadiBright * 0.14) * (1 - shaadiDim * 0.52);
+  _lightsOut.sunCol.copy(_sunBaseCol).lerp(_sunNightCol, coldNight * 0.75).lerp(_sunDuskCol, duskWarm * 0.6 + sunrise * 0.5);
+  _lightsOut.lampI = 0.40 + isNight1 * 0.30 + duskWarm * 0.25 + sunrise * 0.30 + shaadiBright * 0.15;
+  _lightsOut.hemiI = (lerp(0.45, 0.22, coldNight) + sunrise * 0.12) * (1 - shaadiDim * 0.45);
+  _lightsOut.envI = lerp(0.60, 0.30, coldNight) * (1 - shaadiDim * 0.35);
+  return _lightsOut;
 }
 
 // ---------- Instanced Particles ----------
@@ -381,9 +469,10 @@ const camTrack = track([
   [45.0, [0.06, 0.36, 0.80,  0.00, 0.03, 0.16, 31, 1.6, 0]],
 ]);
 
+const _projV = new THREE.Vector3();
 const toScreen = v => {
-  const p = v.clone().project(cam);
-  return p.z > 1 ? null : [(p.x * 0.5 + 0.5) * viewW, (-p.y * 0.5 + 0.5) * viewH];
+  _projV.copy(v).project(cam);
+  return _projV.z > 1 ? null : [(_projV.x * 0.5 + 0.5) * viewW, (-_projV.y * 0.5 + 0.5) * viewH];
 };
 const blinkAt = t => { const m = t % 3.6; return m < 0.14 ? Math.sin(m / 0.14 * Math.PI) : 0; };
 
@@ -397,6 +486,7 @@ function setActor(a, vis, x, y, z, face, poseCfg, sc = 1) {
   a.shadow.scale.setScalar(sc * clamp(1 - y * 10, 0.3, 1));
 }
 
+const _respOut = { px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, fov: 30 };
 function responsiveCam(px, py, pz, tx, ty, tz, fov, t) {
   const aspect = viewW / Math.max(1, viewH);
   // Fit full book horizontally AND vertically across desktop & wide screens without clipping top cover rim or front board; zoom in tightly across spreads on portrait phones
@@ -419,7 +509,9 @@ function responsiveCam(px, py, pz, tx, ty, tz, fov, t) {
   const dx = cPx - cTx, dy = cPy - cTy, dz = pz - tz;
   const curDist = Math.hypot(dx, dy, dz) || 1;
   const scaleD = Math.max(1.06, minDist / curDist);
-  return { px: cTx + dx * scaleD, py: cTy + dy * scaleD, pz: tz + dz * scaleD, tx: cTx, ty: cTy, tz, fov: effFov };
+  _respOut.px = cTx + dx * scaleD; _respOut.py = cTy + dy * scaleD; _respOut.pz = tz + dz * scaleD;
+  _respOut.tx = cTx; _respOut.ty = cTy; _respOut.tz = tz; _respOut.fov = effFov;
+  return _respOut;
 }
 
 const smoother = x => { const c = clamp(x, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
@@ -427,26 +519,45 @@ const smoother = x => { const c = clamp(x, 0, 1); return c * c * c * (c * (c * 6
 const INTRO_FLY_START = 3.55;
 const INTRO_END = 12.60;
 
+const _introPosPts = [new THREE.Vector3(0.10, 0.44, 4.52), new THREE.Vector3(0.05, 0.41, 2.65), new THREE.Vector3(), new THREE.Vector3()];
+const _introTgtPts = [new THREE.Vector3(0.0, 0.04, 0.16), new THREE.Vector3(0.0, 0.05, 0.16), new THREE.Vector3(), new THREE.Vector3()];
+const _introPosCurve = new THREE.CatmullRomCurve3(_introPosPts, false, 'centripetal');
+const _introTgtCurve = new THREE.CatmullRomCurve3(_introTgtPts, false, 'centripetal');
+const _introP = new THREE.Vector3(), _introG = new THREE.Vector3();
+const _introOut = { px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, fov: 43 };
+let _introKey = '';
+
 function introCam(flyU, land) {
   const aspect = viewW / Math.max(1, viewH);
   const startFov = aspect < 1 ? 52 : 43;
-  const posCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.10, 0.44, 4.52),
-    new THREE.Vector3(0.05, 0.41, 2.65),
-    new THREE.Vector3(lerp(0.02, land.px, 0.45), lerp(0.38, land.py, 0.45), lerp(1.52, land.pz, 0.42)),
-    new THREE.Vector3(land.px, land.py, land.pz),
-  ], false, 'centripetal');
-  const tgtCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 0.04, 0.16),
-    new THREE.Vector3(0.0, 0.05, 0.16),
-    new THREE.Vector3(lerp(0, land.tx, 0.5), lerp(0.05, land.ty, 0.5), lerp(0.16, land.tz, 0.5)),
-    new THREE.Vector3(land.tx, land.ty, land.tz),
-  ], false, 'centripetal');
+  const key = `${land.px.toFixed(4)}|${land.py.toFixed(4)}|${land.pz.toFixed(4)}|${land.tx.toFixed(4)}|${land.ty.toFixed(4)}|${land.tz.toFixed(4)}`;
+  if (key !== _introKey) {
+    _introKey = key;
+    _introPosPts[2].set(lerp(0.02, land.px, 0.45), lerp(0.38, land.py, 0.45), lerp(1.52, land.pz, 0.42));
+    _introPosPts[3].set(land.px, land.py, land.pz);
+    _introPosCurve.needsUpdate = true;
+    _introPosCurve.updateArcLengths();
+    _introTgtPts[2].set(lerp(0, land.tx, 0.5), lerp(0.05, land.ty, 0.5), lerp(0.16, land.tz, 0.5));
+    _introTgtPts[3].set(land.tx, land.ty, land.tz);
+    _introTgtCurve.needsUpdate = true;
+    _introTgtCurve.updateArcLengths();
+  }
   const w = smoother(flyU);
-  const p = posCurve.getPoint(w);
-  const g = tgtCurve.getPoint(w);
-  return { px: p.x, py: p.y, pz: p.z, tx: g.x, ty: g.y, tz: g.z, fov: lerp(startFov, land.fov, w) };
+  _introPosCurve.getPoint(w, _introP);
+  _introTgtCurve.getPoint(w, _introG);
+  _introOut.px = _introP.x; _introOut.py = _introP.y; _introOut.pz = _introP.z;
+  _introOut.tx = _introG.x; _introOut.ty = _introG.y; _introOut.tz = _introG.z;
+  _introOut.fov = lerp(startFov, land.fov, w);
+  return _introOut;
 }
+
+let lastGroundMap = null, lastBackMap = null, lastLeafFrontMap = null, lastLeafBackMap = null;
+let lastFov = -1, lastAspect = -1;
+const _focusIntroPos = new THREE.Vector3(0, 0.04, 0.16);
+const _focusTgtPos = new THREE.Vector3();
+const _tobleroneVec = new THREE.Vector3(0.0, PG + 0.032, 0.162);
+const _lateVec = new THREE.Vector3(0.11, PG + 0.028, 0.145);
+const _boomVec = new THREE.Vector3(0.11, PG + 0.065, 0.09);
 
 function renderScene(t, idle = 0, flyU = 1) {
   t = clamp(t, 0, DUR);
@@ -459,26 +570,48 @@ function renderScene(t, idle = 0, flyU = 1) {
   let turning = -1;
   for (let i = 0; i < TURNS.length; i++) if (t >= TURNS[i][0] + 0.22 && t < TURNS[i][1] - 0.05) turning = i;
 
-  book.groundMat.map = SPREAD[spread].ground; book.groundMat.needsUpdate = true;
+  const gMap = SPREAD[spread].ground;
+  if (gMap !== lastGroundMap) {
+    lastGroundMap = gMap;
+    book.groundMat.map = gMap;
+    book.groundMat.needsUpdate = true;
+  }
   const skyIdx = turning >= 0 ? turning : spread;
-  book.backMat.map = (skyIdx === 1 && t > 12.6) ? SPREAD[1].skyNight : SPREAD[skyIdx].sky;
-  book.backMat.needsUpdate = true;
+  const bMap = (skyIdx === 1 && t > 12.6) ? SPREAD[1].skyNight : SPREAD[skyIdx].sky;
+  if (bMap !== lastBackMap) {
+    lastBackMap = bMap;
+    book.backMat.map = bMap;
+    book.backMat.needsUpdate = true;
+  }
 
   if (turning >= 0) {
-    book.leafFront.material.map = SPREAD[turning].ground;
-    book.leafBack.material.map = SPREAD[turning + 1].sky;
-    book.leafFront.material.emissiveMap = book.leafFront.material.map;
-    book.leafBack.material.emissiveMap = book.leafBack.material.map;
-    book.leafFront.material.needsUpdate = book.leafBack.material.needsUpdate = true;
+    const lfMap = SPREAD[turning].ground;
+    const lbMap = SPREAD[turning + 1].sky;
+    if (lfMap !== lastLeafFrontMap) {
+      lastLeafFrontMap = lfMap;
+      book.leafFront.material.map = lfMap;
+      book.leafFront.material.emissiveMap = lfMap;
+      book.leafFront.material.needsUpdate = true;
+    }
+    if (lbMap !== lastLeafBackMap) {
+      lastLeafBackMap = lbMap;
+      book.leafBack.material.map = lbMap;
+      book.leafBack.material.emissiveMap = lbMap;
+      book.leafBack.material.needsUpdate = true;
+    }
     book.setLeaf(clamp(eio(seg(t, TURNS[turning][0] + 0.22, TURNS[turning][1] - 0.05)), 0.002, 0.998));
   } else {
     book.setLeaf(0);
   }
 
   updatePops(POPS, t);
-  for (const r of PHOTO_CARDS) {
-    const scale = lerp(r.g.scale.x || 1, r === hoveredPhoto && r.g.visible ? 1.055 : 1, 0.22);
-    r.g.scale.setScalar(scale);
+  if (!isMobileDevice) {
+    for (const r of PHOTO_CARDS) {
+      const targetS = r === hoveredPhoto && r.g.visible ? 1.055 : 1;
+      const curS = r.g.scale.x || 1;
+      if (Math.abs(curS - targetS) > 0.0005) r.g.scale.setScalar(lerp(curS, targetS, 0.22));
+      else if (curS !== targetS) r.g.scale.setScalar(targetS);
+    }
   }
 
   EX.train.g.position.x = lerp(-0.14, 0.06, eio(seg(t, 2.35, 5.2)));
@@ -573,18 +706,23 @@ function renderScene(t, idle = 0, flyU = 1) {
   }
 
   cam.position.set(rc.px, rc.py, rc.pz);
-  cam.fov = rc.fov;
+  if (Math.abs(rc.fov - lastFov) > 1e-4 || Math.abs(cam.aspect - lastAspect) > 1e-4) {
+    cam.fov = rc.fov;
+    cam.updateProjectionMatrix();
+    lastFov = rc.fov;
+    lastAspect = cam.aspect;
+  }
   cam.lookAt(rc.tx, rc.ty, rc.tz);
-  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  cam.updateMatrixWorld();
+  _focusTgtPos.set(rc.tx, rc.ty, rc.tz);
   post.dof.focus = inFly
-    ? cam.position.distanceTo(new THREE.Vector3(0, 0.04, 0.16))
-    : (foc > 0.001 ? foc : cam.position.distanceTo(new THREE.Vector3(rc.tx, rc.ty, rc.tz)));
+    ? cam.position.distanceTo(_focusIntroPos)
+    : (foc > 0.001 ? foc : cam.position.distanceTo(_focusTgtPos));
   post.dof.aper = inFly ? lerp(0.55, aper, smoother(flyU)) : aper;
-  post.dof.maxCoc = 11;
+  post.dof.maxCoc = isMobileDevice ? 7 : 11;
   post.bloom.strength = 0.14; post.bloom.threshold = 1.90;
 
   for (const p of PS) p.userData.update(t, idle);
-  scene.updateMatrixWorld(true);
   post.composer.render();
 
   OX.clearRect(0, 0, viewW, viewH);
@@ -593,18 +731,18 @@ function renderScene(t, idle = 0, flyU = 1) {
   if (nanaji.root.visible)   an.nanaji   = toScreen(nanaji.head());
   if (mohan.root.visible)    an.mohan    = toScreen(mohan.head());
   if (vaibhav.root.visible)  an.vaibhav  = toScreen(vaibhav.head());
-  if (EX.toblerone?.g.visible) an.nihit_card = toScreen(new THREE.Vector3(0.0, PG + 0.032, 0.162));
+  if (EX.toblerone?.g.visible) an.nihit_card = toScreen(_tobleroneVec);
 
   const actions = [
-    { t0: 8.95, t1: 10.50, text: 'LATE!', p: toScreen(new THREE.Vector3(0.11, PG + 0.028, 0.145)), col: ['#fde047', '#ef4444'] },
-    { t0: 28.80, t1: 30.35, text: 'BOOM!', p: toScreen(new THREE.Vector3(0.11, PG + 0.065, 0.09)), col: ['#fde047', '#f43f5e'] },
+    { t0: 8.95, t1: 10.50, text: 'LATE!', p: toScreen(_lateVec), col: ['#fde047', '#ef4444'] },
+    { t0: 28.80, t1: 30.35, text: 'BOOM!', p: toScreen(_boomVec), col: ['#fde047', '#f43f5e'] },
   ];
 
   HUD.drawChapter(OX, t, viewW, viewH);
   HUD.drawAction(OX, t, actions, viewW, viewH);
   HUD.drawBubbles(OX, t, an, viewW, viewH);
-  HUD.drawSubs(OX, t, viewW, viewH);
-  HUD.drawEnd(OX, t, viewW, viewH);
+  HUD.drawSubs(OX, t, viewW, viewH, isMobileDevice);
+  HUD.drawEnd(OX, t, viewW, viewH, isMobileDevice);
 }
 
 // ---------- Scroll Controller ----------
@@ -613,10 +751,26 @@ const scrollCue = document.getElementById('scroll-cue');
 
 let targetT = 0;
 let curT = 0;
+let scrollLockActive = false;
+let cueWasVisible = null;
+let lastProgressScale = -1;
+let lastActiveAt = performance.now();
+const markActive = () => { lastActiveAt = performance.now(); };
 
 const updateScrollCue = () => {
   if (!scrollCue) return;
-  scrollCue.classList.toggle('visible', introDone && window.scrollY < 24 && curT < 0.35);
+  const shouldShow = introDone && window.scrollY < 24 && curT < 0.35;
+  if (shouldShow !== cueWasVisible) {
+    cueWasVisible = shouldShow;
+    scrollCue.classList.toggle('visible', shouldShow);
+  }
+};
+
+const setProgress = ratio => {
+  const r = clamp(ratio, 0, 1);
+  if (Math.abs(r - lastProgressScale) < 0.0002) return;
+  lastProgressScale = r;
+  progressBar.style.transform = `scaleX(${r})`;
 };
 
 if (window.scrollY > 0) window.scrollTo(0, 0);
@@ -626,30 +780,47 @@ updateScrollCue();
 const blockIntroScroll = e => {
   if (!introDone) e.preventDefault();
 };
-window.addEventListener('wheel', blockIntroScroll, { passive: false });
-window.addEventListener('touchmove', blockIntroScroll, { passive: false });
-window.addEventListener('keydown', e => {
+const blockIntroKeys = e => {
   if (!introDone && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Spacebar', 'Home', 'End'].includes(e.key)) {
     e.preventDefault();
   }
-});
+};
+
+function setScrollLock(locked) {
+  if (locked === scrollLockActive) return;
+  scrollLockActive = locked;
+  if (locked) {
+    // Non-passive listeners only while intro plays; removed immediately after intro so mobile scrolls on compositor thread
+    window.addEventListener('wheel', blockIntroScroll, { passive: false });
+    window.addEventListener('touchmove', blockIntroScroll, { passive: false });
+    window.addEventListener('keydown', blockIntroKeys);
+  } else {
+    window.removeEventListener('wheel', blockIntroScroll);
+    window.removeEventListener('touchmove', blockIntroScroll);
+    window.removeEventListener('keydown', blockIntroKeys);
+  }
+}
+setScrollLock(!introDone);
 
 const syncTarget = () => {
+  markActive();
   if (!introDone) {
     if (window.scrollY !== 0) window.scrollTo(0, 0);
     targetT = 0;
     curT = 0;
-    progressBar.style.width = '0%';
+    setProgress(0);
     updateScrollCue();
     return;
   }
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   targetT = clamp(window.scrollY / maxS, 0, 1) * DUR;
-  progressBar.style.width = `${(targetT / DUR) * 100}%`;
+  setProgress(targetT / DUR);
   updateScrollCue();
 };
 
 window.addEventListener('scroll', syncTarget, { passive: true });
+window.addEventListener('touchstart', markActive, { passive: true });
+window.addEventListener('wheel', markActive, { passive: true });
 window.addEventListener('resize', syncTarget, { passive: true });
 syncTarget();
 
@@ -661,10 +832,13 @@ window.setIntroTime = sec => {
     bootCover?.remove();
   }
   introDone = sec >= INTRO_END;
+  setScrollLock(!introDone);
   introT = clamp(sec, 0, INTRO_END);
   studioIntro?.update(introT);
   const flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
   targetT = curT = 0;
+  resetSfxCursor(0);
+  markActive();
   updateScrollCue();
   renderScene(0, 0, flyU);
 };
@@ -672,36 +846,89 @@ window.setIntroTime = sec => {
 window.scrollToTime = t => {
   if (!studioIntro) {
     introRequested = true;
-    unlockSfx();
+    unlockSfx(() => { if (appAssetsReady && studioIntro) startHum(); });
     appAssetsReady = true;
     launchExperience();
   }
   introDone = true;
+  setScrollLock(false);
   introT = INTRO_END;
   studioIntro?.update(99, 0);
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   window.scrollTo(0, (clamp(t, 0, DUR) / DUR) * maxS);
   targetT = curT = clamp(t, 0, DUR);
-  progressBar.style.width = `${(targetT / DUR) * 100}%`;
+  resetSfxCursor(curT);
+  markActive();
+  setProgress(targetT / DUR);
   updateScrollCue();
   renderScene(curT, 0, 1);
 };
+function warmupSceneGPU() {
+  for (const k in PT) renderer.initTexture(PT[k]);
+  book.groundMat.map = SPREAD[0].ground;
+  book.backMat.map = SPREAD[0].sky;
+  book.leafFront.material.map = SPREAD[0].ground;
+  book.leafFront.material.emissiveMap = SPREAD[0].ground;
+  book.leafFront.material.needsUpdate = true;
+  book.leafBack.material.map = SPREAD[1].sky;
+  book.leafBack.material.emissiveMap = SPREAD[1].sky;
+  book.leafBack.material.needsUpdate = true;
+  lastGroundMap = SPREAD[0].ground;
+  lastBackMap = SPREAD[0].sky;
+  lastLeafFrontMap = SPREAD[0].ground;
+  lastLeafBackMap = SPREAD[1].sky;
+
+  // Put camera & open book into a full-frustum overview so every spread prop, actor, leaf & particle compiles upfront
+  book.setOpen(Math.PI / 2);
+  book.setLeaf(0.45);
+  cam.position.set(0.0, 0.25, 0.72);
+  cam.fov = 45;
+  cam.updateProjectionMatrix();
+  cam.lookAt(0.0, 0.06, 0.14);
+  cam.updateMatrixWorld();
+
+  const Lt0 = lightsAt(0);
+  sun.intensity = Lt0.sunI; sun.color.copy(Lt0.sunCol); sun.position.set(-0.20, 0.95, 0.42);
+  spot.intensity = Lt0.lampI * 2.1; bulb.intensity = Lt0.lampI * 0.35; hemi.intensity = Lt0.hemiI;
+
+  PS[0].userData.update(0, 0);
+  PS[1].userData.update(22.9, 0);
+  PS[2].userData.update(29.0, 0);
+  PS[3].userData.update(42.0, 0);
+
+  const visBackup = [];
+  scene.traverse(o => {
+    visBackup.push([o, o.visible]);
+    o.visible = true;
+  });
+  renderer.compile(scene, cam);
+  post.composer.render();
+  for (const [o, wasVis] of visBackup) o.visible = wasVis;
+  book.setLeaf(0);
+  book.setOpen(0);
+  lastFov = -1;
+}
+warmupSceneGPU();
+
 window.READY = true;
 appAssetsReady = true;
 launchExperience();
 
 let tPrev = performance.now();
+let lastRenderAt = 0;
 function tick(now) {
   const dt = Math.min(0.05, (now - tPrev) / 1000);
   tPrev = now;
   const diff = targetT - curT;
-  if (Math.abs(diff) < 0.0005) {
+  const moving = Math.abs(diff) >= 0.0005;
+  if (!moving) {
     curT = targetT;
   } else {
     // Fluid paced chase: calm low-sensitivity normal scrolling while scaling cleanly when scrubbed fast
     const maxRate = 3.8 + Math.abs(diff) * 2.2;
     const step = clamp(diff * (1 - Math.exp(-5.4 * dt)), -maxRate * dt, maxRate * dt);
     curT += step;
+    markActive();
   }
 
   let flyU = 1;
@@ -709,14 +936,21 @@ function tick(now) {
     introT += dt;
     studioIntro.update(introT);
     flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
+    markActive();
     if (introT >= INTRO_END) {
       introDone = true;
+      setScrollLock(false);
       studioIntro.update(99, 0);
     }
   }
   updateScrollCue();
 
-  renderScene(curT, now * 0.001, flyU);
+  // On mobile, throttle idle background dust sway after 400ms of stillness (~20fps) to prevent thermal throttling; stay full 60fps on touch/scroll/intro
+  const idleSettled = isMobileDevice && introDone && !moving && (now - lastActiveAt > 400);
+  if (!idleSettled || now - lastRenderAt >= 48) {
+    lastRenderAt = now;
+    renderScene(curT, now * 0.001, flyU);
+  }
   updateHum(introDone ? curT : 0);
   if (introDone) updateSfx(curT);
   requestAnimationFrame(tick);

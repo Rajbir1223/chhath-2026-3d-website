@@ -2,9 +2,12 @@
 import * as THREE from 'three';
 import { TAU } from './lib.js';
 import { cv, finishCut, sh, blob, crescent, INK, rr } from './paper.js';
-import { texOf, blobShadow } from './cutmesh.js';
+import { texOf, blobShadow, isAlphaToCoverageEnabled } from './cutmesh.js';
 
-export const CHAR_W = 860, CHAR_H = 1080;
+const CHAR_SCALE = 0.4;
+export const CHAR_W = Math.round(860 * CHAR_SCALE), CHAR_H = Math.round(1080 * CHAR_SCALE);
+const sharedWorkCanvas = cv(CHAR_W, CHAR_H);
+const sharedWorkCtx = sharedWorkCanvas.getContext('2d');
 
 function drawEyes(x, ex, ey, p) {
   const { blink = 0, eyes = 'open', look = [0, 0] } = p;
@@ -43,7 +46,9 @@ export function drawCharacterFrame(x, cfg, p = {}, isBack = false) {
   } = cfg;
 
   x.clearRect(0, 0, CHAR_W, CHAR_H);
-  const w = cv(CHAR_W, CHAR_H), a = w.getContext('2d');
+  const a = sharedWorkCtx;
+  a.setTransform(CHAR_SCALE, 0, 0, CHAR_SCALE, 0, 0);
+  a.clearRect(0, 0, 860, 1080);
   a.save();
   a.translate(430, 1020); a.rotate(lean); a.translate(-430, -1020);
 
@@ -186,22 +191,27 @@ export function drawCharacterFrame(x, cfg, p = {}, isBack = false) {
   }
   a.restore();
 
-  const cutOut = finishCut(w, 15);
+  const cutOut = finishCut(sharedWorkCanvas, 6, { fast: true });
   x.clearRect(0, 0, CHAR_W, CHAR_H);
   x.drawImage(cutOut, 0, 0);
 }
 
+const quant = v => Math.round((v || 0) * 8) / 8;
+
 export function makeActor(cfg, H = 0.042) {
   const cF = cv(CHAR_W, CHAR_H), cB = cv(CHAR_W, CHAR_H);
-  drawCharacterFrame(cF.getContext('2d'), cfg, {}, false);
-  drawCharacterFrame(cB.getContext('2d'), cfg, {}, true);
+  const ctxF = cF.getContext('2d'), ctxB = cB.getContext('2d');
+  drawCharacterFrame(ctxF, cfg, {}, false);
+  drawCharacterFrame(ctxB, cfg, {}, true);
   const tF = texOf(cF), tB = texOf(cB);
-  const w = H * (CHAR_W / CHAR_H), ay = 980 / CHAR_H;
+  tF.generateMipmaps = tB.generateMipmaps = false;
+  tF.minFilter = tB.minFilter = THREE.LinearFilter;
+  const w = H * (CHAR_W / CHAR_H), ay = 980 / 1080;
 
   const mkMesh = (tex, side) => {
     const g = new THREE.PlaneGeometry(w, H);
     g.translate(w / 2 - 0.5 * w, ay * H - H / 2, 0);
-    const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: true, roughness: 0.85, side });
+    const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: isAlphaToCoverageEnabled(), roughness: 0.85, side });
     const mesh = new THREE.Mesh(g, m);
     mesh.castShadow = side === THREE.FrontSide;
     mesh.receiveShadow = true;
@@ -214,15 +224,41 @@ export function makeActor(cfg, H = 0.042) {
   root.add(body);
   const shadow = blobShadow(H * 0.34, 0.45);
   let lastKey = '';
+  const poseCache = new Map();
 
   return {
     root, body, shadow, H,
-    pose(p) {
-      const k = JSON.stringify(p, (kk, v) => typeof v === 'number' ? Math.round(v * 32) / 32 : v);
+    pose(p = {}) {
+      const stride = p.stride ? 1 : 0;
+      const eyes = p.eyes || 'open';
+      const blinkClosed = (!p.shades && (eyes === 'open' || eyes === 'wide') && (p.blink || 0) > 0.85) ? 1 : 0;
+      const norm = {
+        walk: stride ? quant(p.walk) : 0,
+        stride,
+        armL: quant(p.armL ?? 0.25),
+        armR: quant(p.armR ?? 0.25),
+        lean: quant(p.lean),
+        mouth: p.mouth || 'smile',
+        eyes: blinkClosed ? 'closed' : eyes,
+        shades: !!p.shades,
+        prop: p.prop !== undefined ? p.prop : (cfg.prop || null),
+      };
+      const k = `${norm.walk}|${norm.stride}|${norm.armL}|${norm.armR}|${norm.lean}|${norm.mouth}|${norm.eyes}|${norm.shades ? 1 : 0}|${norm.prop || ''}`;
       if (k === lastKey) return;
       lastKey = k;
-      drawCharacterFrame(cF.getContext('2d'), cfg, p, false);
-      drawCharacterFrame(cB.getContext('2d'), cfg, p, true);
+
+      let cached = poseCache.get(k);
+      if (!cached) {
+        const cf = cv(CHAR_W, CHAR_H), cb = cv(CHAR_W, CHAR_H);
+        drawCharacterFrame(cf.getContext('2d'), cfg, norm, false);
+        drawCharacterFrame(cb.getContext('2d'), cfg, norm, true);
+        cached = { cf, cb };
+        if (poseCache.size < 24) poseCache.set(k, cached);
+      }
+      ctxF.clearRect(0, 0, CHAR_W, CHAR_H);
+      ctxF.drawImage(cached.cf, 0, 0);
+      ctxB.clearRect(0, 0, CHAR_W, CHAR_H);
+      ctxB.drawImage(cached.cb, 0, 0);
       tF.needsUpdate = tB.needsUpdate = true;
     },
     head(v = new THREE.Vector3()) {
