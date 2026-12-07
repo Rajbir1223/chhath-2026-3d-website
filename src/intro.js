@@ -110,17 +110,17 @@ export function createStudioIntro(rootEl) {
       const bgAlpha = 1 - smoother((tIntro - 3.65) / 1.30);
       el.style.opacity = bgAlpha.toFixed(4);
 
-      const in1 = smoother((tIntro - 0.35) / 1.80);
+      const in1 = smoother((tIntro + 0.25) / 1.45);
       const outWords = 1 - smoother((tIntro - 3.45) / 1.00);
       const op1 = in1 * outWords;
       const sc1 = 0.94 + in1 * 0.06;
-      const blur1 = (1 - in1) * 7.5 + (1 - outWords) * 3.0;
+      const blur1 = (1 - in1) * 5.0 + (1 - outWords) * 3.0;
       r1.setAttribute('opacity', op1.toFixed(4));
       r1.style.transformOrigin = '450px 42px';
       r1.style.transform = `scale(${sc1.toFixed(4)})`;
       r1.style.filter = blur1 > 0.05 ? `blur(${blur1.toFixed(2)}px)` : 'none';
 
-      const in2 = smoother((tIntro - 1.25) / 1.50);
+      const in2 = smoother((tIntro - 0.55) / 1.35);
       const op2 = in2 * outWords;
       const sc2 = 0.96 + in2 * 0.04;
       const blur2 = (1 - in2) * 6.0 + (1 - outWords) * 2.5;

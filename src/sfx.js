@@ -7,15 +7,21 @@ let audioAuthorized = false;
 let humFadeUntil = 0;
 
 const HUM_CHORDS = [
-  [146.83, 185.00, 220.00], // D major
-  [146.83, 196.00, 246.94], // G major
-  [110.00, 164.81, 220.00], // A sus
-  [146.83, 185.00, 220.00], // D major
-  [123.47, 146.83, 185.00], // B minor
-  [146.83, 185.00, 220.00], // resolve to D
+  [146.83, 220.00, 329.63], // Dadd9
+  [196.00, 246.94, 369.99], // Gmaj7
+  [110.00, 164.81, 293.66], // Asus4 / D
+  [146.83, 220.00, 369.99], // D major warmth
+  [123.47, 185.00, 293.66], // Bm7 (Hall of Thanks warmth)
+  [146.83, 220.00, 369.99], // Royal Finale resolve (D)
 ];
-const HUM_MELODY = [293.66, 369.99, 440.00, 369.99, 329.63, 293.66, 246.94, null, 220.00, 293.66, 369.99, 329.63, 293.66, 246.94, 220.00, null];
-const HUM_STEP = 0.74;
+// Soft nostalgic D-major pentatonic felt-piano motif with natural breathing rests
+const HUM_MELODY = [
+  293.66, 369.99, 440.00, null, 392.00, 369.99, 293.66, null,
+  246.94, 293.66, 369.99, 329.63, 293.66, null, 220.00, null,
+  293.66, 329.63, 369.99, 440.00, 369.99, null, 329.63, 293.66,
+  246.94, 293.66, 329.63, null, 293.66, null, null, null,
+];
+const HUM_STEP = 0.62;
 
 function playSilentUnlock(c) {
   try {
@@ -76,59 +82,96 @@ export function resumeSfx(onRunning) {
   }
 }
 
-// A warm, wordless humming bed made from soft, vowel-shaped harmonics.
-// The slow chord changes follow the story while keeping the sound unobtrusive.
+// Calm & charming felt-piano / music-box lullaby with warm dark room echo (zero harsh continuous oscillators)
+function playFeltNote(freq, delayOffset = 0, peak = 0.036, decay = 2.4) {
+  if (!hum || !ctx || ctx.state !== 'running') return;
+  const t0 = ctx.currentTime + delayOffset;
+
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+
+  const tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.frequency.setValueAtTime(Math.min(1800, freq * 3.1), t0);
+  tone.Q.value = 0.35;
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, t0);
+  env.gain.linearRampToValueAtTime(peak, t0 + 0.026);
+  env.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+
+  osc.connect(tone).connect(env);
+  env.connect(hum.dry);
+  env.connect(hum.delayIn);
+  osc.start(t0);
+  osc.stop(t0 + decay + 0.05);
+
+  // Soft 2nd harmonic warmth (pure sine bloom, decays gently before fundamental)
+  const over = ctx.createOscillator();
+  over.type = 'sine';
+  over.frequency.setValueAtTime(freq * 2, t0);
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.0001, t0);
+  og.gain.linearRampToValueAtTime(peak * 0.16, t0 + 0.018);
+  og.gain.exponentialRampToValueAtTime(0.0001, t0 + decay * 0.45);
+  over.connect(og).connect(hum.dry);
+  over.start(t0);
+  over.stop(t0 + decay * 0.45 + 0.04);
+}
+
+function playChordRoll(chordIdx) {
+  const freqs = HUM_CHORDS[chordIdx];
+  if (!freqs) return;
+  freqs.forEach((f, idx) => playFeltNote(f, idx * 0.11, idx === 0 ? 0.026 : 0.021, 3.1));
+}
+
 export function startHum() {
   const c = getReadyCtx();
   if (!c || hum) return false;
   const now = c.currentTime;
+
   const master = c.createGain();
   master.gain.cancelScheduledValues(now);
   master.gain.setValueAtTime(0.0001, now);
-  master.gain.linearRampToValueAtTime(0.62, now + 2.8);
+  master.gain.linearRampToValueAtTime(0.75, now + 1.8);
   master.connect(c.destination);
-  humFadeUntil = now + 2.85;
+  humFadeUntil = now + 1.85;
 
-  const voices = HUM_CHORDS[0].map((frequency, index) => {
-    const oscillator = c.createOscillator();
-    const formant = c.createBiquadFilter();
-    const voiceGain = c.createGain();
-    const overtone = c.createOscillator();
-    const overtoneGain = c.createGain();
-    oscillator.type = 'triangle';
-    oscillator.frequency.value = frequency;
-    formant.type = 'lowpass';
-    formant.frequency.value = 900 + index * 110;
-    formant.Q.value = 0.45;
-    voiceGain.gain.value = 0.018;
-    overtone.type = 'sine';
-    overtone.frequency.value = frequency * 2;
-    overtoneGain.gain.value = 0.005;
-    oscillator.connect(formant).connect(voiceGain).connect(master);
-    overtone.connect(overtoneGain).connect(master);
-    oscillator.start();
-    overtone.start();
-    return { oscillator, overtone, voiceGain, overtoneGain };
-  });
-  const lead = c.createOscillator();
-  const leadTone = c.createBiquadFilter();
-  const leadFormant = c.createBiquadFilter();
-  const leadGain = c.createGain();
-  const leadOvertone = c.createOscillator();
-  const overtoneGain = c.createGain();
-  lead.type = 'triangle';
-  lead.frequency.value = HUM_MELODY[0];
-  leadTone.type = 'lowpass'; leadTone.frequency.value = 1050; leadTone.Q.value = 0.35;
-  leadFormant.type = 'bandpass'; leadFormant.frequency.value = 740; leadFormant.Q.value = 0.55;
-  leadGain.gain.value = 0.026;
-  leadOvertone.type = 'sine'; leadOvertone.frequency.value = HUM_MELODY[0] * 2;
-  overtoneGain.gain.value = 0.004;
-  lead.connect(leadTone).connect(leadGain).connect(master);
-  lead.connect(leadFormant).connect(leadGain);
-  leadOvertone.connect(overtoneGain).connect(master);
-  lead.start(); leadOvertone.start();
-  hum = { master, voices, lead, leadOvertone, leadGain, overtoneGain, melodyStep: -1, targetVol: 0.62 };
+  const dry = c.createGain();
+  dry.gain.value = 0.85;
+  dry.connect(master);
+
+  // Cozy bedroom echo: single filtered delay tap loop
+  const delayIn = c.createGain();
+  delayIn.gain.value = 0.34;
+  const delay = c.createDelay(1.0);
+  delay.delayTime.value = 0.41;
+  const delayFilter = c.createBiquadFilter();
+  delayFilter.type = 'lowpass';
+  delayFilter.frequency.value = 780;
+  delayFilter.Q.value = 0.3;
+  const feedback = c.createGain();
+  feedback.gain.value = 0.24;
+
+  delayIn.connect(delay);
+  delay.connect(delayFilter);
+  delayFilter.connect(master);
+  delayFilter.connect(feedback);
+  feedback.connect(delay);
+
+  // Ultra-subtle breathing pure sine warmth underneath (no triangle harmonics)
+  const warmSub = c.createOscillator();
+  warmSub.type = 'sine';
+  warmSub.frequency.value = HUM_CHORDS[0][0] * 0.5;
+  const warmGain = c.createGain();
+  warmGain.gain.value = 0.007;
+  warmSub.connect(warmGain).connect(master);
+  warmSub.start(now);
+
+  hum = { master, dry, delayIn, warmSub, melodyStep: -1, lastPlayAt: -1, targetVol: 0.75 };
   humChord = 0;
+  playChordRoll(0);
   return true;
 }
 
@@ -138,30 +181,26 @@ export function updateHum(t) {
   let chord = 0;
   for (let i = 1; i < marks.length; i++) if (t >= marks[i]) chord = i;
   const now = ctx.currentTime;
-  const desiredVol = t >= 44.75 ? 0.0001 : 0.62;
+  const desiredVol = t >= 44.75 ? 0.0001 : 0.75;
   if (now >= humFadeUntil && hum.targetVol !== desiredVol) {
     hum.targetVol = desiredVol;
-    hum.master.gain.setTargetAtTime(desiredVol, now, desiredVol < 0.01 ? 0.65 : 0.85);
+    hum.master.gain.setTargetAtTime(desiredVol, now, desiredVol < 0.01 ? 0.55 : 0.75);
   }
+  if (desiredVol < 0.01) return;
+
   if (chord !== humChord) {
     humChord = chord;
-    HUM_CHORDS[chord].forEach((frequency, i) => {
-      hum.voices[i].oscillator.frequency.setTargetAtTime(frequency, now, 1.4);
-      hum.voices[i].overtone.frequency.setTargetAtTime(frequency * 2, now, 1.4);
-    });
+    hum.warmSub.frequency.setTargetAtTime(HUM_CHORDS[chord][0] * 0.5, now, 1.2);
+    playChordRoll(chord);
   }
   const step = Math.floor(now / HUM_STEP) % HUM_MELODY.length;
   if (step === hum.melodyStep) return;
   hum.melodyStep = step;
   const note = HUM_MELODY[step];
   if (note) {
-    hum.lead.frequency.setTargetAtTime(note, now, 0.11);
-    hum.leadOvertone.frequency.setTargetAtTime(note * 2, now, 0.11);
-    hum.leadGain.gain.setTargetAtTime(0.026, now, 0.08);
-    hum.overtoneGain.gain.setTargetAtTime(0.004, now, 0.08);
-  } else {
-    hum.leadGain.gain.setTargetAtTime(0.001, now, 0.12);
-    hum.overtoneGain.gain.setTargetAtTime(0.001, now, 0.12);
+    playFeltNote(note, 0, 0.032, 2.3);
+    // Soft supportive root bass pulse at start of 8-beat phrase
+    if (step % 8 === 0) playFeltNote(HUM_CHORDS[chord][0], 0.04, 0.022, 2.8);
   }
 }
 

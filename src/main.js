@@ -23,25 +23,24 @@ configureCutMesh({ anisotropy: isMobileDevice ? 2 : 8, alphaToCoverage: !isMobil
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
-const bootCover = document.getElementById('boot-cover');
-const bootStart = document.getElementById('boot-start');
-let studioIntro = null;
+const studioIntro = createStudioIntro(document.body);
 let introT = 0;
 let introDone = false;
 let appAssetsReady = false;
-let introRequested = false;
 let fallbackAudioHooked = false;
+
+studioIntro.update(0);
 
 function detachAudioRetry() {
   if (!fallbackAudioHooked) return;
   fallbackAudioHooked = false;
-  window.removeEventListener('pointerdown', retryAudioGesture, true);
-  window.removeEventListener('touchend', retryAudioGesture, true);
-  window.removeEventListener('keydown', retryAudioGesture, true);
+  for (const evt of ['pointerdown', 'touchstart', 'touchend', 'wheel', 'keydown', 'click']) {
+    window.removeEventListener(evt, retryAudioGesture, true);
+  }
 }
 
 function retryAudioGesture() {
-  if (!introRequested || !appAssetsReady || !studioIntro || document.hidden) return;
+  if (document.hidden) return;
   unlockSfx(() => {
     detachAudioRetry();
     startHum();
@@ -49,41 +48,36 @@ function retryAudioGesture() {
 }
 
 function ensureHumPlayback() {
-  if (!introRequested || !appAssetsReady || !studioIntro || document.hidden) return;
+  if (document.hidden) return;
   if (isAudioUnlocked()) {
     detachAudioRetry();
     startHum();
     return;
   }
-  if (!fallbackAudioHooked) {
+  unlockSfx(() => {
+    detachAudioRetry();
+    startHum();
+  });
+  if (!isAudioUnlocked() && !fallbackAudioHooked) {
     fallbackAudioHooked = true;
-    window.addEventListener('pointerdown', retryAudioGesture, { passive: true, capture: true });
-    window.addEventListener('touchend', retryAudioGesture, { passive: true, capture: true });
-    window.addEventListener('keydown', retryAudioGesture, { passive: true, capture: true });
+    for (const evt of ['pointerdown', 'touchstart', 'touchend', 'wheel', 'keydown', 'click']) {
+      window.addEventListener(evt, retryAudioGesture, { passive: true, capture: true });
+    }
   }
 }
 
-function launchExperience() {
-  if (!appAssetsReady || !introRequested || studioIntro) return;
-  studioIntro = createStudioIntro(document.body);
-  studioIntro.update(0);
-  ensureHumPlayback();
-  bootCover?.classList.add('leaving');
-  window.setTimeout(() => bootCover?.remove(), 420);
+// Start animation intro loop & sound immediately while assets stream in parallel
+ensureHumPlayback();
+const preIntroStartWall = performance.now();
+let preIntroRaf = 0;
+function preIntroTick() {
+  if (appAssetsReady || introDone) return;
+  introT = Math.min(3.45, Math.max(0, (performance.now() - preIntroStartWall) / 1000));
+  studioIntro.update(introT);
+  updateHum(0);
+  preIntroRaf = requestAnimationFrame(preIntroTick);
 }
-
-bootStart?.addEventListener('click', () => {
-  introRequested = true;
-  unlockSfx(() => {
-    if (appAssetsReady && studioIntro) {
-      detachAudioRetry();
-      startHum();
-    }
-  });
-  bootStart.disabled = true;
-  bootStart.textContent = appAssetsReady ? 'Starting…' : 'Preparing your story…';
-  launchExperience();
-});
+preIntroRaf = requestAnimationFrame(preIntroTick);
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) suspendSfx();
@@ -244,7 +238,7 @@ const SPREAD = [
   { sky: PT.sky1day, skyNight: PT.sky1night, ground: PT.ground1 },
   { sky: PT.sky2, ground: PT.ground2 },
   { sky: PT.sky3, ground: PT.ground3 },
-  { sky: PT.sky4, ground: PT.ground4 },
+  { skyThanks: PT.sky4thanks, groundThanks: PT.ground4thanks, sky: PT.sky4, ground: PT.ground4 },
 ];
 const { L: POPS, ex: EX } = buildSets(book, photos);
 const PHOTO_CARDS = POPS.filter(r => r.photo && r.photoMesh);
@@ -429,13 +423,27 @@ const R_P = mulberry(77);
 }
 {
   const cols = ['#fb7185', '#fde047', '#f43f5e', '#fbbf24', '#ffffff'].map(c => new THREE.Color(c));
-  const data = [...Array(60)].map(() => ({ x: -0.18 + R_P() * 0.36, z: 0.05 + R_P() * 0.16, y0: 0.22 + R_P() * 0.14, sp: 0.04 + R_P() * 0.04, ph: R_P() * TAU }));
-  const im = particles(new THREE.PlaneGeometry(0.007, 0.0045), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 60, (i, t, idle) => {
-    if (t < POST_CREDITS_AT || t > CLOSE[0] - 0.05) return null;
+  const thanksCols = ['#fde047', '#fef08a', '#fbbf24', '#fed7aa'].map(c => new THREE.Color(c));
+  const data = [...Array(68)].map(() => ({ x: -0.19 + R_P() * 0.38, z: 0.04 + R_P() * 0.18, y0: 0.22 + R_P() * 0.15, sp: 0.04 + R_P() * 0.045, ph: R_P() * TAU }));
+  const im = particles(new THREE.PlaneGeometry(0.007, 0.0045), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 68, (i, t, idle) => {
+    if (t < RISE[4] || t > CLOSE[0] - 0.05) return null;
+    if (t < POST_CREDITS_AT) {
+      // Soft floating golden sparkles drifting gently over Hall of Thanks
+      if (i % 2 === 1) return null;
+      const d = data[i], u = t + idle * 0.35;
+      return {
+        x: d.x + Math.sin(u * 1.4 + d.ph) * 0.014,
+        y: 0.04 + ((d.y0 + u * 0.015) % 0.20),
+        z: d.z,
+        rx: u * 2 + d.ph, ry: u * 1.5, rz: d.ph,
+        s: 0.65,
+        col: thanksCols[i % thanksCols.length],
+      };
+    }
     const u = Math.max(0.1, t - POST_CREDITS_AT + idle * 0.25);
     const d = data[i], y = d.y0 - ((u * d.sp) % 0.26);
     if (y < 0.004) return null;
-    return { x: d.x + Math.sin(u * 3 + d.ph) * 0.015, y, z: d.z, rx: u * 4 + d.ph, ry: u * 3, rz: d.ph, s: 1, col: cols[i % cols.length] };
+    return { x: d.x + Math.sin(u * 3 + d.ph) * 0.015, y, z: d.z, rx: u * 4 + d.ph, ry: u * 3, rz: d.ph, s: 1.05, col: cols[i % cols.length] };
   });
   book.stage.add(im); PS.push(im);
 }
@@ -462,10 +470,11 @@ const camTrack = track([
   [30.5, [0.00, 0.17, 0.55,  0.02, 0.09, 0.07, 30, 2.0, 0]],
   [32.6, [0.04, 0.20, 0.59,  0.02, 0.085, 0.09, 31, 1.8, 0]],
   [33.6, [0.00, 0.30, 0.66,  0.00, 0.08, 0.14, 32, 1.5, 0]],
-  [34.8, [-0.07, 0.24, 0.60, -0.02, 0.07, 0.09, 31, 1.7, 0]],
-  [39.8, [0.07, 0.24, 0.60,  0.02, 0.07, 0.09, 31, 1.7, 0]],
-  [41.0, [0.01, 0.20, 0.57,  0.01, 0.075, 0.10, 31, 1.8, 0]],
-  [43.3, [0.04, 0.32, 0.74,  0.00, 0.045, 0.14, 31, 1.6, 0]],
+  [34.8, [-0.06, 0.23, 0.59, -0.02, 0.07, 0.09, 31, 1.7, 0]],
+  [39.8, [0.05, 0.23, 0.59,  0.02, 0.07, 0.09, 31, 1.7, 0]],
+  [40.4, [0.00, 0.26, 0.64,  0.00, 0.075, 0.10, 32, 1.5, 0]],
+  [41.2, [0.00, 0.195, 0.56, 0.00, 0.075, 0.095, 31, 1.85, 0]],
+  [43.1, [0.03, 0.30, 0.72,  0.00, 0.05, 0.13, 31, 1.6, 0]],
   [45.0, [0.06, 0.36, 0.80,  0.00, 0.03, 0.16, 31, 1.6, 0]],
 ]);
 
@@ -555,7 +564,7 @@ let lastGroundMap = null, lastBackMap = null, lastLeafFrontMap = null, lastLeafB
 let lastFov = -1, lastAspect = -1;
 const _focusIntroPos = new THREE.Vector3(0, 0.04, 0.16);
 const _focusTgtPos = new THREE.Vector3();
-const _tobleroneVec = new THREE.Vector3(0.0, PG + 0.032, 0.162);
+const _tobleroneVec = new THREE.Vector3(0.048, PG + 0.032, 0.192);
 const _lateVec = new THREE.Vector3(0.11, PG + 0.028, 0.145);
 const _boomVec = new THREE.Vector3(0.11, PG + 0.065, 0.09);
 
@@ -570,14 +579,16 @@ function renderScene(t, idle = 0, flyU = 1) {
   let turning = -1;
   for (let i = 0; i < TURNS.length; i++) if (t >= TURNS[i][0] + 0.22 && t < TURNS[i][1] - 0.05) turning = i;
 
-  const gMap = SPREAD[spread].ground;
+  const gMap = (spread === 4 && t < POST_CREDITS_AT) ? SPREAD[4].groundThanks : SPREAD[spread].ground;
   if (gMap !== lastGroundMap) {
     lastGroundMap = gMap;
     book.groundMat.map = gMap;
     book.groundMat.needsUpdate = true;
   }
   const skyIdx = turning >= 0 ? turning : spread;
-  const bMap = (skyIdx === 1 && t > 12.6) ? SPREAD[1].skyNight : SPREAD[skyIdx].sky;
+  let bMap = SPREAD[skyIdx].sky;
+  if (skyIdx === 1 && t > 12.6) bMap = SPREAD[1].skyNight;
+  else if (skyIdx === 4 && t < POST_CREDITS_AT) bMap = SPREAD[4].skyThanks;
   if (bMap !== lastBackMap) {
     lastBackMap = bMap;
     book.backMat.map = bMap;
@@ -586,7 +597,7 @@ function renderScene(t, idle = 0, flyU = 1) {
 
   if (turning >= 0) {
     const lfMap = SPREAD[turning].ground;
-    const lbMap = SPREAD[turning + 1].sky;
+    const lbMap = turning + 1 === 4 ? SPREAD[4].skyThanks : SPREAD[turning + 1].sky;
     if (lfMap !== lastLeafFrontMap) {
       lastLeafFrontMap = lfMap;
       book.leafFront.material.map = lfMap;
@@ -645,15 +656,37 @@ function renderScene(t, idle = 0, flyU = 1) {
   EX.sun.position.y = lerp(-0.11, 0.005, eo(seg(t, 30.8, 33.0)));
   EX.sun.children[0].rotation.z = Math.sin(t * 1.5 + idle) * 0.04;
 
+  const s4Thanks = spread === 4 && t > RISE[4] && t < POST_CREDITS_AT - 0.22;
+  EX.thanksLanterns.forEach((f, idx) => {
+    f.g.visible = s4Thanks;
+    if (!f.g.visible) return;
+    f.g.position.y = f.y + (1 - spring(t - RISE[4] - idx * 0.08, 5, 0.4)) * 0.15 + Math.sin(idle * 1.4 + f.ph) * 0.003;
+    f.g.rotation.z = Math.sin(idle * 1.2 + f.ph) * 0.045;
+  });
+
+  const s4Shaadi = t >= POST_CREDITS_AT + 0.02 && t < CLOSE[0] - 0.06;
+  EX.shaadiHangings.forEach((f, idx) => {
+    f.g.visible = s4Shaadi;
+    if (!f.g.visible) return;
+    f.g.position.y = f.y + (1 - spring(t - POST_CREDITS_AT - 0.06 - idx * 0.07, 5, 0.4)) * 0.16 + Math.sin(idle * 1.8 + f.ph) * 0.003;
+    f.g.rotation.z = Math.sin(idle * 1.5 + f.ph) * 0.05;
+  });
+  if (EX.shaadiRing?.g.visible) {
+    EX.shaadiRing.m.scale.setScalar(1 + Math.sin(idle * 3.6) * 0.032);
+  }
+
   const bl = blinkAt(t + idle);
+  const s4ThanksActors = spread === 4 && t > RISE[4] + 0.1 && t < POST_CREDITS_AT - 0.25;
   if (spread === 0 && t > 2.4 && t < TURNS[0][0]) {
     const w = seg(t, 2.6, 6.2), ph = w * 14;
     const hop = Math.sin(seg(t, 3.1, 3.6) * Math.PI) * 0.012;
     setActor(narrator, true, lerp(-0.07, 0.04, w), hop, 0.165, 1, { walk: ph, stride: w > 0 && w < 1 ? 1 : 0, armL: Math.sin(ph) * 0.4, armR: 0.25, mouth: 'happy', eyes: 'happy', blink: bl, prop: 'suitcase' });
   } else if (spread === 3 && t < 31.0 && t > TURNS[2][1] - 0.2) {
     setActor(narrator, true, -0.05 + Math.sin(t * 36) * 0.0015, 0, 0.16, 1, { eyes: 'wide', mouth: 'o', lean: Math.sin(t * 32) * 0.06, armL: -0.6, armR: -0.6, prop: null });
-  } else if (spread === 4 && t < POST_CREDITS_AT - 0.2) {
-    setActor(narrator, true, -0.17, 0, 0.19, 1, { eyes: 'happy', mouth: 'smile', armL: 0.3, armR: 0.8, prop: null });
+  } else if (s4ThanksActors) {
+    setActor(narrator, true, -0.138, 0, 0.195, 1, { eyes: 'happy', mouth: 'smile', armL: 0.3, armR: 0.9, prop: null });
+  } else if (s4Shaadi) {
+    setActor(narrator, true, -0.105, Math.abs(Math.sin(idle * 4.2)) * 0.003, 0.175, 1, { eyes: 'happy', mouth: 'grin', armL: 1.35, armR: 1.35, prop: null });
   } else {
     setActor(narrator, false);
   }
@@ -661,10 +694,10 @@ function renderScene(t, idle = 0, flyU = 1) {
   const nVis = spread === 1 && t > TURNS[0][1] - 0.2 && t < 12.15;
   setActor(nanaji, nVis, -0.04, Math.abs(Math.sin(t * 10)) * 0.004 * seg(t, 8.8, 11.0), 0.145, 1, { eyes: 'angry', mouth: 'open', armL: 0.9, armR: 1.1 + Math.sin(t * 14) * 0.3 });
 
-  const mVis = (spread === 1 && t >= 12.25 && t < TURNS[1][0]) || (t >= POST_CREDITS_AT + 0.1 && t < CLOSE[0] - 0.08);
-  if (t >= POST_CREDITS_AT + 0.1 && t < CLOSE[0] - 0.08) {
-    const hop = Math.sin(seg(t, 41.2, 41.7) * Math.PI) * 0.015;
-    setActor(mohan, true, 0.015, hop, 0.145, 1, { shades: true, mouth: 'grin', armL: 1.5, armR: 1.5, prop: null });
+  const mVis = (spread === 1 && t >= 12.25 && t < TURNS[1][0]) || s4Shaadi;
+  if (s4Shaadi) {
+    const hop = Math.sin(seg(t, 41.15, 41.65) * Math.PI) * 0.016 + Math.abs(Math.sin(idle * 5.0)) * 0.003;
+    setActor(mohan, true, 0.008, hop, 0.145, 1, { shades: true, mouth: 'grin', armL: 1.5, armR: 1.5, prop: null });
   } else if (mVis) {
     const rescue = eo(seg(t, 13.0, 15.6));
     setActor(mohan, true, lerp(-0.14, 0.02, rescue), Math.abs(Math.sin(rescue * 10)) * 0.003, 0.145, 1, { walk: rescue * 12, stride: rescue < 1 ? 1 : 0, eyes: 'open', mouth: 'grin', prop: 'shield' });
@@ -682,8 +715,24 @@ function renderScene(t, idle = 0, flyU = 1) {
 
   const v2 = spread === 2 && t > 21.85 && t < TURNS[2][0];
   const v3 = spread === 3 && t > 28.0 && t < 31.2;
-  setActor(vaibhav, v2 || v3, v2 ? lerp(0.18, 0.09, eo(seg(t, 22.3, 23.2))) : 0.06, 0, v2 ? 0.175 : 0.155, -1, { eyes: 'happy', mouth: 'grin', armL: 1.4, armR: 1.4, prop: v3 ? 'sparkler' : null });
-  setActor(shinu, v3, -0.09, 0, 0.155, 1, { eyes: 'happy', mouth: 'grin', armL: 1.3, armR: 1.3, prop: 'sparkler' });
+  setActor(
+    vaibhav,
+    v2 || v3 || s4ThanksActors || s4Shaadi,
+    v2 ? lerp(0.18, 0.09, eo(seg(t, 22.3, 23.2))) : (s4ThanksActors ? 0.136 : (s4Shaadi ? 0.112 : 0.06)),
+    s4Shaadi ? Math.abs(Math.sin(idle * 4.5 + 1)) * 0.003 : 0,
+    v2 ? 0.175 : (s4ThanksActors ? 0.195 : (s4Shaadi ? 0.172 : 0.155)),
+    -1,
+    { eyes: 'happy', mouth: 'grin', armL: 1.35, armR: 1.35, prop: v3 ? 'sparkler' : null }
+  );
+  setActor(
+    shinu,
+    v3 || s4ThanksActors || s4Shaadi,
+    s4ThanksActors ? 0.090 : (s4Shaadi ? -0.145 : -0.09),
+    s4Shaadi ? Math.abs(Math.sin(idle * 4.5 + 2)) * 0.003 : 0,
+    s4ThanksActors ? 0.205 : (s4Shaadi ? 0.186 : 0.155),
+    s4ThanksActors ? -1 : 1,
+    { eyes: 'happy', mouth: 'grin', armL: 1.3, armR: 1.3, prop: v3 ? 'sparkler' : null }
+  );
 
   const Lt = lightsAt(t);
   sun.intensity = Lt.sunI; sun.color.copy(Lt.sunCol); sun.position.set(-0.20, 0.95, 0.42);
@@ -825,16 +874,10 @@ window.addEventListener('resize', syncTarget, { passive: true });
 syncTarget();
 
 window.setIntroTime = sec => {
-  if (!studioIntro) {
-    introRequested = true;
-    appAssetsReady = true;
-    studioIntro = createStudioIntro(document.body);
-    bootCover?.remove();
-  }
   introDone = sec >= INTRO_END;
   setScrollLock(!introDone);
   introT = clamp(sec, 0, INTRO_END);
-  studioIntro?.update(introT);
+  studioIntro.update(introT);
   const flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
   targetT = curT = 0;
   resetSfxCursor(0);
@@ -844,16 +887,10 @@ window.setIntroTime = sec => {
 };
 
 window.scrollToTime = t => {
-  if (!studioIntro) {
-    introRequested = true;
-    unlockSfx(() => { if (appAssetsReady && studioIntro) startHum(); });
-    appAssetsReady = true;
-    launchExperience();
-  }
   introDone = true;
   setScrollLock(false);
   introT = INTRO_END;
-  studioIntro?.update(99, 0);
+  studioIntro.update(99, 0);
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   window.scrollTo(0, (clamp(t, 0, DUR) / DUR) * maxS);
   targetT = curT = clamp(t, 0, DUR);
@@ -912,12 +949,14 @@ warmupSceneGPU();
 
 window.READY = true;
 appAssetsReady = true;
-launchExperience();
+cancelAnimationFrame(preIntroRaf);
+ensureHumPlayback();
 
-let tPrev = performance.now();
+let tPrev = null;
 let lastRenderAt = 0;
 function tick(now) {
-  const dt = Math.min(0.05, (now - tPrev) / 1000);
+  if (tPrev === null) tPrev = now;
+  const dt = clamp((now - tPrev) / 1000, 0, 0.05);
   tPrev = now;
   const diff = targetT - curT;
   const moving = Math.abs(diff) >= 0.0005;
@@ -945,9 +984,11 @@ function tick(now) {
   }
   updateScrollCue();
 
+  // While #studio-intro is 100% opaque (introT < 3.50), skip redrawing the hidden 3D scene behind it so logo motion stays 60fps
+  const introOpaque = !introDone && introT < 3.50;
   // On mobile, throttle idle background dust sway after 400ms of stillness (~20fps) to prevent thermal throttling; stay full 60fps on touch/scroll/intro
   const idleSettled = isMobileDevice && introDone && !moving && (now - lastActiveAt > 400);
-  if (!idleSettled || now - lastRenderAt >= 48) {
+  if (!introOpaque && (!idleSettled || now - lastRenderAt >= 48)) {
     lastRenderAt = now;
     renderScene(curT, now * 0.001, flyU);
   }

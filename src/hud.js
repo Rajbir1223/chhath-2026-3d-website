@@ -178,17 +178,27 @@ export function drawAction(x, t, list, W, H) {
 
 export function drawEnd(x, t, W, H, fast = false) {
   const T0 = POST_CREDITS_AT;
-  if (t < T0 || t > 44.15) return;
+  if (t < T0 || t > 44.05) return;
   const s = clamp(Math.min(W / 1440, H / 810), 0.45, 1.05);
-  const k = seg(t, T0, T0 + 0.45) * (1 - seg(t, 43.35, 44.05));
-  if (k <= 0.002) return;
+  const kIn = back(seg(t, T0, T0 + 0.48), 1.55);
+  const kOut = 1 - ss(seg(t, 43.30, 44.00));
+  const a = seg(t, T0, T0 + 0.30) * kOut;
+  if (a <= 0.002) return;
   x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.translate(W * 0.5, 0); x.scale(s, s);
-  x.globalAlpha = k; x.translate(0, (1 - eo(k)) * 18);
+  x.translate(W * 0.5, 62 * s);
+  const sc = s * (0.86 + kIn * 0.14);
+  x.scale(sc, sc);
+  x.globalAlpha = a;
   if (!fast) { x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 18; }
   x.font = '32px "Lilita One"'; x.lineWidth = 9; x.strokeStyle = INK;
-  x.strokeText('NEXT GRAND MEET UP', 0, 42); x.fillStyle = '#fda4af'; x.fillText('NEXT GRAND MEET UP', 0, 42);
+  x.strokeText('NEXT GRAND MEET UP', 0, -24); x.fillStyle = '#fda4af'; x.fillText('NEXT GRAND MEET UP', 0, -24);
   x.font = '64px "Lilita One"'; x.lineWidth = 11; x.strokeStyle = INK;
-  x.strokeText("Mohan Bhaiya's Shaadi", 0, 92); x.fillStyle = '#fde047'; x.fillText("Mohan Bhaiya's Shaadi", 0, 92);
+  x.strokeText("Mohan Bhaiya's Shaadi", 0, 28); x.fillStyle = '#fde047'; x.fillText("Mohan Bhaiya's Shaadi", 0, 28);
+  // Delicate golden flourish line beneath title
+  const lw = 190 * seg(t, T0 + 0.18, T0 + 0.72);
+  if (lw > 2) {
+    x.beginPath(); x.moveTo(-lw, 64); x.lineTo(lw, 64);
+    x.lineWidth = 3.5; x.strokeStyle = 'rgba(253,224,71,0.85)'; x.lineCap = 'round'; x.stroke();
+  }
   x.restore();
 }

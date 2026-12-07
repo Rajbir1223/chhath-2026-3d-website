@@ -37,7 +37,11 @@ export function photoCard(img, label, wm, o = {}) {
   const card = cut(wm, hm, (x, w, h) => {
     const padX = w * borderRatio, padTop = w * borderRatio, padBot = h * (label ? 0.21 : 0.09);
     rr(x, 0, 14, w, h - 14, 18);
-    sh(x, '#fcf8ed', LW);
+    sh(x, o.goldFrame ? '#fffbeb' : '#fcf8ed', LW, o.goldFrame ? '#b45309' : INK);
+    if (o.goldFrame) {
+      rr(x, 10, 24, w - 20, h - 34, 14);
+      sh(x, null, 5, '#eab308');
+    }
     const pw = w - padX * 2, ph = h - 14 - padTop - padBot;
     x.save();
     rr(x, padX, 14 + padTop, pw, ph, 6);
@@ -408,29 +412,47 @@ export function tobleroneProp(wm = 0.056) {
   });
 }
 
-// Golden Shagun Shaadi Mandap Arch & Giant Diamond Ring (Mohan Bhaiya's Shaadi Post-Credits)
-export function shaadiRing(rm = 0.042) {
+// Ornate Sculpted Golden Velvet Shaadi Ring Box with Sparkling Faceted Diamond (Next Grand Meet Up)
+export function shaadiRing(rm = 0.048) {
   const wm = rm * 2.4, hm = rm * 2.8;
   return cut(wm, hm, (x, w, h) => {
-    const cx = w * 0.5, cy = h * 0.58, r = rm * PPM * 0.68;
-    // Crimson/Cream velvet cushion plaque behind ring so gold band pops boldly!
-    rr(x, 12, 24, w - 24, h - 32, 32); sh(x, '#fffbeb', LW);
-    rr(x, 26, 38, w - 52, h - 60, 22); sh(x, '#9f1239', 5, '#eab308');
-    // Gold ring band
-    x.beginPath(); x.arc(cx, cy, r, 0, TAU);
-    x.lineWidth = 30; x.strokeStyle = INK; x.stroke();
-    x.lineWidth = 18; x.strokeStyle = '#facc15'; x.stroke();
-    // Sparkling cut-paper diamond jewel
+    const cx = w * 0.5, cy = h * 0.59, r = rm * PPM * 0.65;
+    // Double velvet plaque with royal gold corner filigree
+    rr(x, 12, 22, w - 24, h - 30, 34); sh(x, '#fffbeb', LW, '#92400e');
+    rr(x, 26, 36, w - 52, h - 58, 24); sh(x, '#881337', 7, '#eab308');
+    rr(x, 38, 48, w - 76, h - 82, 16); sh(x, null, 3, '#fde047');
+
+    // Subtle starburst rays behind diamond jewel
     const dy = cy - r - 12;
+    x.save();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI - Math.PI * 0.5;
+      x.beginPath();
+      x.moveTo(cx + Math.cos(ang) * 32, dy - 16 + Math.sin(ang) * 32);
+      x.lineTo(cx + Math.cos(ang) * 72, dy - 16 + Math.sin(ang) * 72);
+      x.lineWidth = 5; x.strokeStyle = 'rgba(253,224,71,0.75)'; x.lineCap = 'round'; x.stroke();
+    }
+    x.restore();
+
+    // Gold wedding band with warm inner glow
+    x.beginPath(); x.arc(cx, cy, r, 0, TAU);
+    x.lineWidth = 32; x.strokeStyle = INK; x.stroke();
+    x.lineWidth = 20; x.strokeStyle = '#facc15'; x.stroke();
+    x.beginPath(); x.arc(cx, cy, r - 3, Math.PI * 1.15, Math.PI * 1.75);
+    x.lineWidth = 5; x.strokeStyle = '#fef9c3'; x.lineCap = 'round'; x.stroke();
+
+    // Multi-faceted sparkling cut-paper diamond
     x.beginPath();
-    x.moveTo(cx, dy + 24);
-    x.lineTo(cx - 50, dy - 16); x.lineTo(cx - 28, dy - 50);
-    x.lineTo(cx + 28, dy - 50); x.lineTo(cx + 50, dy - 16);
+    x.moveTo(cx, dy + 28);
+    x.lineTo(cx - 54, dy - 14); x.lineTo(cx - 30, dy - 52);
+    x.lineTo(cx + 30, dy - 52); x.lineTo(cx + 54, dy - 14);
     x.closePath();
     sh(x, '#bae6fd', LW);
     x.beginPath();
-    x.moveTo(cx - 50, dy - 16); x.lineTo(cx + 50, dy - 16);
-    x.moveTo(cx - 20, dy - 16); x.lineTo(cx, dy + 24); x.lineTo(cx + 20, dy - 16);
+    x.moveTo(cx - 54, dy - 14); x.lineTo(cx + 54, dy - 14);
+    x.moveTo(cx - 22, dy - 14); x.lineTo(cx, dy + 28); x.lineTo(cx + 22, dy - 14);
+    x.moveTo(cx - 30, dy - 52); x.lineTo(cx - 22, dy - 14);
+    x.moveTo(cx + 30, dy - 52); x.lineTo(cx + 22, dy - 14);
     x.lineWidth = 4; x.strokeStyle = '#0284c7'; x.stroke();
   });
 }
@@ -482,17 +504,184 @@ export function diyaRow(wm = 0.054) {
   });
 }
 
-// Draped Marigold Shadi Garland Arch (Post-Credits)
-export function marqueeArch(wm = 0.32, hm = 0.165) {
+// Royal Crimson & Gold Wedding Mandap Arch with Kalash Pillars, Triple Marigold Torans & Warm Fairy Lights
+export function marqueeArch(wm = 0.37, hm = 0.19) {
   return cut(wm, hm, (x, w, h) => {
-    // Pillars
-    rr(x, 12, h * 0.25, 24, h * 0.75, 8); sh(x, '#f59e0b', LW2);
-    rr(x, w - 36, h * 0.25, 24, h * 0.75, 8); sh(x, '#f59e0b', LW2);
-    // Swags of marigold flowers
-    for (let i = 0; i < 19; i++) {
-      const u = i / 18, mx = lerp(24, w - 24, u), my = h * 0.14 + Math.sin(u * Math.PI) * (h * 0.22);
-      blob(x, mx, my, 20, 20, 0.08, 30 + i);
-      sh(x, i % 3 === 0 ? '#ef4444' : (i % 2 ? '#f59e0b' : '#fde047'), 5);
+    // Scalloped royal mandap roof canopy beam
+    x.beginPath();
+    x.moveTo(14, h * 0.28);
+    x.quadraticCurveTo(w * 0.25, h * 0.04, w * 0.5, h * 0.12);
+    x.quadraticCurveTo(w * 0.75, h * 0.04, w - 14, h * 0.28);
+    x.lineTo(w - 22, h * 0.38);
+    x.quadraticCurveTo(w * 0.72, h * 0.22, w * 0.5, h * 0.27);
+    x.quadraticCurveTo(w * 0.28, h * 0.22, 22, h * 0.38);
+    x.closePath();
+    sh(x, '#9f1239', LW, '#eab308');
+
+    // Carved gold pillars & bases
+    for (const px of [18, w - 46]) {
+      rr(x, px, h * 0.26, 28, h * 0.72, 10); sh(x, '#f59e0b', LW2);
+      rr(x, px - 8, h * 0.89, 44, h * 0.10, 8); sh(x, '#b45309', LW2);
+      rr(x, px - 6, h * 0.23, 40, h * 0.08, 8); sh(x, '#fde047', LW2);
+    }
+
+    // Center royal crest medallion
+    x.beginPath(); x.arc(w * 0.5, h * 0.14, 34, 0, TAU); sh(x, '#fbbf24', 6);
+    x.beginPath(); x.arc(w * 0.5, h * 0.14, 18, 0, TAU); sh(x, '#e11d48', 4);
+
+    // Double marigold & rose floral toran garland + warm twinkling fairy lights
+    for (let i = 0; i < 23; i++) {
+      const u = i / 22, mx = lerp(34, w - 34, u), my = h * 0.23 + Math.sin(u * Math.PI) * (h * 0.18);
+      blob(x, mx, my, 18, 18, 0.08, 30 + i);
+      sh(x, i % 3 === 0 ? '#e11d48' : (i % 2 ? '#f59e0b' : '#fde047'), 4);
+      if (i % 2 === 1) {
+        x.beginPath(); x.arc(mx, my + 24, 9, 0, TAU); sh(x, '#fef9c3', 3);
+      }
     }
   });
+}
+
+// Sunlit Floral Garden Pergola Arch (Hall of Thanks Gallery Centerpiece)
+export function gratitudeArch(wm = 0.36, hm = 0.178) {
+  return cut(wm, hm, (x, w, h) => {
+    // Rich sculpted sandstone & amber columns + arch beam so it pops clearly against golden sky
+    rr(x, 18, h * 0.25, 28, h * 0.74, 10); sh(x, '#fde68a', LW, '#7c2d12');
+    rr(x, w - 46, h * 0.25, 28, h * 0.74, 10); sh(x, '#fde68a', LW, '#7c2d12');
+    x.beginPath();
+    x.moveTo(10, h * 0.30);
+    x.quadraticCurveTo(w * 0.5, h * 0.01, w - 10, h * 0.30);
+    x.lineTo(w - 22, h * 0.38);
+    x.quadraticCurveTo(w * 0.5, h * 0.14, 22, h * 0.38);
+    x.closePath();
+    sh(x, '#f59e0b', LW, '#7c2d12');
+
+    // Lush emerald leaf & vibrant coral/gold garland + warm brass temple bells
+    for (let i = 0; i < 19; i++) {
+      const u = i / 18, mx = lerp(28, w - 28, u), my = h * 0.21 + Math.sin(u * Math.PI) * (h * 0.14);
+      blob(x, mx, my + 5, 16, 11, 0.06, 50 + i); sh(x, '#15803d', 3);
+      blob(x, mx, my - 2, 13, 13, 0.07, 70 + i); sh(x, i % 2 ? '#ea580c' : '#e11d48', 4);
+    }
+    for (const bx of [w * 0.16, w * 0.5, w * 0.84]) {
+      x.beginPath(); x.moveTo(bx, h * 0.24); x.lineTo(bx, h * 0.35); x.lineWidth = 5; x.strokeStyle = '#7c2d12'; x.stroke();
+      blob(x, bx, h * 0.37, 14, 16, 0.04, 88); sh(x, '#facc15', 4);
+    }
+  });
+}
+
+// Sculpted Heart-Crowned Gratitude Crest Plaque (Hall of Thanks)
+export function gratitudePlaque(wm = 0.095, hm = 0.058) {
+  return cut(wm, hm, (x, w, h) => {
+    rr(x, 8, h * 0.20, w - 16, h * 0.76, 20); sh(x, '#fffbeb', LW, '#92400e');
+    rr(x, 20, h * 0.28, w - 40, h * 0.60, 14); sh(x, '#fef3c7', 4, '#d97706');
+    // Top crimson heart wax-seal emblem
+    const hx = w * 0.5, hy = h * 0.16;
+    x.beginPath();
+    x.moveTo(hx, hy + 24);
+    x.bezierCurveTo(hx - 32, hy - 4, hx - 20, hy - 34, hx, hy - 14);
+    x.bezierCurveTo(hx + 20, hy - 34, hx + 32, hy - 4, hx, hy + 24);
+    sh(x, '#e11d48', 5);
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#9f1239'; x.font = `${Math.round(h * 0.23)}px "Lilita One"`;
+    x.fillText('THANK YOU!', w * 0.5, h * 0.49);
+    x.fillStyle = '#9a3412'; x.font = `bold ${Math.round(h * 0.17)}px "Baloo 2", Fredoka`;
+    x.fillText('दिल से शुक्रिया', w * 0.5, h * 0.72);
+  });
+}
+
+// Brass Urn Overflowing with Pink Lotuses & Marigolds (Hall of Thanks)
+export function lotusBouquet(wm = 0.056, seed = 1) {
+  const hm = wm * 1.15;
+  return cut(wm, hm, (x, w, h) => {
+    for (const [lx, ly, ang, col] of [
+      [0.24, 0.42, -0.4, '#16a34a'], [0.76, 0.42, 0.4, '#15803d'], [0.50, 0.36, 0, '#16a34a'],
+    ]) {
+      x.save(); x.translate(w * lx, h * ly); x.rotate(ang);
+      blob(x, 0, -24, 20, 44, 0.05, seed + 1); sh(x, col, 5);
+      x.restore();
+    }
+    for (const [fx, fy, col, r] of [
+      [0.30, 0.34, '#fb7185', 28], [0.70, 0.34, '#f59e0b', 28], [0.50, 0.24, '#f43f5e', 34], [0.50, 0.38, '#fde047', 22],
+    ]) {
+      blob(x, w * fx, h * fy, r, r * 0.86, 0.08, seed + r); sh(x, col, 5);
+    }
+    const pot = () => { x.beginPath(); x.ellipse(w * 0.5, h * 0.74, w * 0.34, h * 0.22, 0, 0, TAU); };
+    crescent(x, pot, '#b45309', 10, 8, '#f59e0b'); pot(); sh(x, null, LW2);
+    rr(x, w * 0.24, h * 0.52, w * 0.52, h * 0.10, 8); sh(x, '#eab308', 4);
+  });
+}
+
+// Scalloped Festive Paper Sky Lantern (Hall of Thanks)
+export function paperLantern(wm = 0.036, col1 = '#fb923c', col2 = '#fde047', seed = 1) {
+  const hm = wm * 1.45;
+  return cut(wm, hm, (x, w, h) => {
+    rr(x, w * 0.46, h * 0.78, w * 0.08, h * 0.20, 4); sh(x, '#facc15', 3);
+    blob(x, w * 0.5, h * 0.44, w * 0.40, h * 0.36, 0.03, seed); sh(x, col1, LW2);
+    blob(x, w * 0.5, h * 0.44, w * 0.22, h * 0.34, 0.02, seed + 2); sh(x, col2, 4);
+    rr(x, w * 0.28, h * 0.08, w * 0.44, h * 0.10, 5); sh(x, '#9a3412', 4);
+    rr(x, w * 0.30, h * 0.72, w * 0.40, h * 0.09, 5); sh(x, '#9a3412', 4);
+  }, { ay: 0.5 });
+}
+
+// Wedding Dholak Drum & Crossed Golden Shehnai Horns (Next Grand Meet Up)
+export function dholShehnaiProp(wm = 0.070) {
+  const hm = wm * 0.92;
+  return cut(wm, hm, (x, w, h) => {
+    // Golden Shehnai horns in back
+    for (const ang of [-0.38, 0.38]) {
+      x.save(); x.translate(w * 0.5, h * 0.44); x.rotate(ang);
+      x.beginPath(); x.moveTo(-12, -h * 0.36); x.lineTo(12, -h * 0.36); x.lineTo(26, h * 0.14); x.lineTo(-26, h * 0.14); x.closePath();
+      sh(x, '#facc15', 5);
+      x.restore();
+    }
+    // Festive crimson laced Dholak drum front
+    x.save(); x.translate(w * 0.5, h * 0.66); x.rotate(-0.08);
+    rr(x, -w * 0.40, -h * 0.22, w * 0.80, h * 0.44, 24); sh(x, '#b91c1c', LW2);
+    x.strokeStyle = '#fde047'; x.lineWidth = 6; x.lineJoin = 'round';
+    x.beginPath();
+    for (let i = -3; i <= 3; i++) {
+      const xx = (i / 3.2) * w * 0.32, yy = (i % 2 === 0 ? -1 : 1) * h * 0.15;
+      if (i === -3) x.moveTo(xx, yy); else x.lineTo(xx, yy);
+    }
+    x.stroke();
+    x.beginPath(); x.ellipse(-w * 0.38, 0, 14, h * 0.20, 0, 0, TAU); sh(x, '#fffbeb', 4);
+    x.beginPath(); x.ellipse(w * 0.38, 0, 14, h * 0.20, 0, 0, TAU); sh(x, '#fffbeb', 4);
+    x.restore();
+  });
+}
+
+// Royal Shagun Wedding Kalash & Brass Haldi-Kumkum Thali (Next Grand Meet Up)
+export function shaadiThaliProp(wm = 0.068) {
+  const hm = wm * 0.88;
+  return cut(wm, hm, (x, w, h) => {
+    // Decorative brass platter base
+    x.beginPath(); x.ellipse(w * 0.5, h * 0.78, w * 0.45, h * 0.16, 0, 0, TAU); sh(x, '#f59e0b', LW2);
+    x.beginPath(); x.ellipse(w * 0.5, h * 0.76, w * 0.36, h * 0.11, 0, 0, TAU); sh(x, '#fef3c7', 3);
+    // Side kumkum bowl & glowing diya
+    x.beginPath(); x.arc(w * 0.24, h * 0.68, 22, 0, TAU); sh(x, '#e11d48', 4);
+    x.beginPath(); x.moveTo(w * 0.76, h * 0.42); x.quadraticCurveTo(w * 0.86, h * 0.58, w * 0.76, h * 0.68);
+    x.quadraticCurveTo(w * 0.66, h * 0.58, w * 0.76, h * 0.42); sh(x, '#fde047', 4);
+    // Center royal coconut Kalash
+    blob(x, w * 0.5, h * 0.32, 24, 28, 0.04, 4); sh(x, '#78350f', 4);
+    const pot = () => { x.beginPath(); x.ellipse(w * 0.5, h * 0.58, 36, 32, 0, 0, TAU); };
+    crescent(x, pot, '#b45309', 10, 8, '#eab308'); pot(); sh(x, null, LW2);
+  });
+}
+
+// Suspended Golden Kalire & Heart Chandelier Ornament (Next Grand Meet Up Sky)
+export function shaadiHanging(wm = 0.040, col = '#fde047', seed = 1) {
+  const hm = wm * 1.45;
+  return cut(wm, hm, (x, w, h) => {
+    const cx = w * 0.5;
+    x.beginPath();
+    x.moveTo(cx, h * 0.52);
+    x.bezierCurveTo(cx - 46, h * 0.18, cx - 26, h * 0.04, cx, h * 0.24);
+    x.bezierCurveTo(cx + 26, h * 0.04, cx + 46, h * 0.18, cx, h * 0.52);
+    sh(x, '#e11d48', LW2, '#fde047');
+    for (const bx of [-0.26, 0, 0.26]) {
+      x.beginPath(); x.moveTo(cx + bx * w * 0.5, h * 0.50); x.lineTo(cx + bx * w * 0.7, h * 0.80);
+      x.lineWidth = 4; x.strokeStyle = '#eab308'; x.stroke();
+      blob(x, cx + bx * w * 0.7, h * 0.84, 14, 15, 0.05, seed + Math.round((bx + 1) * 10));
+      sh(x, col, 4);
+    }
+  }, { ay: 0.5 });
 }

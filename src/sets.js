@@ -129,15 +129,35 @@ export function pages(scale = 1) {
     dots(x, 42, 95, ['#99f6e4', '#fde047', '#f472b6'], PH * 0.35, PH, 4, 9);
   }, 9, scale);
 
+  P.sky4thanks = page(x => {
+    grad(x, [[0, '#fffbeb'], [0.42, '#fef3c7'], [0.78, '#fde68a'], [1, '#fed7aa']]);
+    const g = x.createRadialGradient(PW * 0.5, PH * 0.44, 24, PW * 0.5, PH * 0.44, 780);
+    g.addColorStop(0, 'rgba(255,255,255,0.88)'); g.addColorStop(0.55, 'rgba(253,224,71,0.28)'); g.addColorStop(1, 'rgba(251,146,60,0)');
+    x.fillStyle = g; x.fillRect(0, 0, PW, PH);
+    x.strokeStyle = '#d97706'; x.lineWidth = 7; x.strokeRect(48, 48, PW - 96, PH - 96);
+    x.strokeStyle = 'rgba(217,119,6,0.45)'; x.lineWidth = 3; x.strokeRect(70, 70, PW - 140, PH - 140);
+    dots(x, 49, 130, ['#fde047', '#fb7185', '#f59e0b', '#ffffff'], 0, PH, 4, 10);
+  }, 12, scale);
+  P.ground4thanks = page(x => {
+    grad(x, [[0, '#f5e6cf'], [0.55, '#edd3ae'], [1, '#dfb984']]);
+    x.strokeStyle = '#d97706'; x.lineWidth = 7; x.strokeRect(48, 48, PW - 96, PH - 96);
+    x.fillStyle = 'rgba(245,158,11,0.16)';
+    x.fillRect(PW * 0.34, 48, PW * 0.32, PH - 96);
+    dots(x, 50, 120, ['#f59e0b', '#fb7185', '#fde047', '#ffffff'], 0, PH, 4, 9);
+  }, 13, scale);
+
   P.sky4 = page(x => {
     grad(x, [[0, '#4c0519'], [0.65, '#881337'], [1, '#be123c']]);
     x.strokeStyle = '#eab308'; x.lineWidth = 8; x.strokeRect(48, 48, PW - 96, PH - 96);
-    dots(x, 51, 160, ['#fde047', '#fda4af', '#fffbeb'], 0, PH, 4, 11);
+    x.strokeStyle = 'rgba(253,224,71,0.45)'; x.lineWidth = 3; x.strokeRect(72, 72, PW - 144, PH - 144);
+    dots(x, 51, 185, ['#fde047', '#fda4af', '#fffbeb'], 0, PH, 4, 11);
   }, 10, scale);
   P.ground4 = page(x => {
     grad(x, [[0, '#881337'], [1, '#4c0519']]);
     x.strokeStyle = '#eab308'; x.lineWidth = 8; x.strokeRect(48, 48, PW - 96, PH - 96);
-    dots(x, 52, 120, ['#fde047', '#fda4af', '#f59e0b'], 0, PH, 5, 10);
+    x.fillStyle = 'rgba(250,204,21,0.14)';
+    x.fillRect(PW * 0.34, 48, PW * 0.32, PH - 96);
+    dots(x, 52, 130, ['#fde047', '#fda4af', '#f59e0b'], 0, PH, 5, 10);
   }, 11, scale);
 
   return P;
@@ -244,27 +264,58 @@ export function buildSets(book, photos) {
   }
   { const g = new THREE.Group(); g.add(cutMesh(A.sunOnStick(0.038, 0.105))); g.position.set(0.0, -0.11, 0.012); S.add(g); ex.sun = g; }
 
-  // ===== SPREAD 4: Tribute Hall (Added Arya & Sandhya Boys) + Shaadi Marigold Arch Finale =====
+  // ===== SPREAD 4: Warm Sunlit Hall of Thanks Gallery + Surprise Royal Crimson Shaadi Finale =====
   const s4 = 4;
+  const thanksEnd = POST_CREDITS_AT - 0.25;
+  popper(L, s4, S, A.gratitudeArch(0.36, 0.178), 0.0, 0, 0.018, { d: 0.04, tEnd: thanksEnd });
+  ex.thanksLanterns = [];
+  for (const [lx, ly, c1, c2, sd] of [
+    [-0.172, 0.232, '#fb7185', '#fde047', 1],
+    [-0.118, 0.195, '#f59e0b', '#fef08a', 2],
+    [0.118, 0.195, '#f59e0b', '#fef08a', 3],
+    [0.172, 0.232, '#fb7185', '#fde047', 4],
+  ]) {
+    const g = new THREE.Group();
+    g.add(cutMesh(A.paperLantern(0.034, c1, c2, sd)));
+    const th = thread(0.14); th.position.set(0, 0, -0.0004); g.add(th);
+    g.position.set(lx, ly, 0.032); K.add(g);
+    ex.thanksLanterns.push({ g, y: ly, ph: sd * 1.4 });
+  }
   const tribItems = [
-    [photos.tushar, 'Tushar · Hardworker', -0.168, 0.030, 0.062, 0.14, 0.08],
-    [photos.vratis_group, 'Our 4 Vratis', -0.058, 0.030, 0.064, 0.04, 0.16],
-    [photos.nihit_treats, 'Nihit · Treats', 0.055, 0.030, 0.066, -0.04, 0.24],
-    [photos.rahul_gang, 'Rahul & Gang', 0.168, 0.032, 0.066, -0.14, 0.32],
-    [photos.yash, 'Yash Bhaiya', -0.112, 0.155, 0.054, 0.10, 0.42],
-    [photos.funny_selfie, 'Adi & Us', 0.112, 0.155, 0.056, -0.10, 0.50],
-    [photos.arya_arghya, 'Arya · Bestie', -0.185, 0.135, 0.050, 0.18, 0.54],
-    [photos.sandhya_boys, 'Ghat Bros', 0.188, 0.125, 0.054, -0.20, 0.58],
+    [photos.tushar, 'Tushar · Hardworker', -0.162, 0.032, 0.060, 0.16, 0.08],
+    [photos.vratis_group, 'Our 4 Vratis', -0.055, 0.030, 0.064, 0.05, 0.15],
+    [photos.nihit_treats, 'Nihit · Treats', 0.055, 0.030, 0.064, -0.05, 0.22],
+    [photos.rahul_gang, 'Rahul & Gang', 0.162, 0.032, 0.062, -0.16, 0.29],
+    [photos.yash, 'Yash Bhaiya', -0.110, 0.128, 0.056, 0.11, 0.36],
+    [photos.funny_selfie, 'Adi & Us', 0.110, 0.128, 0.058, -0.11, 0.42],
+    [photos.arya_arghya, 'Arya · Bestie', -0.176, 0.124, 0.048, 0.20, 0.46],
+    [photos.sandhya_boys, 'Ghat Bros', 0.176, 0.124, 0.050, -0.20, 0.50],
   ];
   for (let i = 0; i < tribItems.length; i++) {
     const [img, lbl, px, pz, pw, ry, dl] = tribItems[i];
-    if (img) popper(L, s4, S, A.photoCard(img, lbl, pw, { seed: 20 + i }), px, 0, pz, { d: dl, ry, tEnd: POST_CREDITS_AT - 0.15, dir: pz > 0.1 ? 1 : -1 });
+    if (img) popper(L, s4, S, A.photoCard(img, lbl, pw, { seed: 20 + i }), px, 0, pz, { d: dl, ry, tEnd: thanksEnd, dir: pz > 0.10 ? 1 : -1 });
   }
-  ex.toblerone = popper(L, s4, S, A.tobleroneProp(0.058), 0.0, 0, 0.162, { d: 0.35, tEnd: POST_CREDITS_AT - 0.15 });
+  popper(L, s4, S, A.lotusBouquet(0.044, 1), -0.194, 0, 0.236, { d: 0.44, ry: 0.22, tEnd: thanksEnd, dir: 1 });
+  popper(L, s4, S, A.lotusBouquet(0.044, 5), 0.194, 0, 0.236, { d: 0.44, ry: -0.22, tEnd: thanksEnd, dir: 1 });
+  popper(L, s4, S, A.gratitudePlaque(0.088, 0.054), -0.046, 0, 0.196, { d: 0.38, ry: 0.05, tEnd: thanksEnd, dir: 1 });
+  ex.toblerone = popper(L, s4, S, A.tobleroneProp(0.056), 0.048, 0, 0.192, { d: 0.35, ry: -0.06, tEnd: thanksEnd, dir: 1 });
 
-  ex.shaadiArch = popper(L, s4, S, A.marqueeArch(0.32, 0.165), 0.0, 0, 0.045, { tStart: POST_CREDITS_AT + 0.02 });
-  ex.shaadiCard = popper(L, s4, S, A.photoCard(photos.mohan_shaadi, "Mohan Bhaiya's Shaadi", 0.092, { seed: 99, tape: '#f43f5e' }), -0.058, 0, 0.095, { tStart: POST_CREDITS_AT + 0.08, ry: 0.08 });
-  ex.shaadiRing = popper(L, s4, S, A.shaadiRing(0.044), 0.082, 0, 0.105, { tStart: POST_CREDITS_AT + 0.16, ry: -0.10 });
+  ex.shaadiArch = popper(L, s4, S, A.marqueeArch(0.37, 0.19), 0.0, 0, 0.028, { tStart: POST_CREDITS_AT + 0.02 });
+  ex.shaadiDhol = popper(L, s4, S, A.dholShehnaiProp(0.068), -0.164, 0, 0.132, { tStart: POST_CREDITS_AT + 0.12, ry: 0.18 });
+  ex.shaadiCard = popper(L, s4, S, A.photoCard(photos.mohan_shaadi, "Mohan Bhaiya's Shaadi", 0.096, { seed: 99, tape: '#f43f5e', goldFrame: true }), -0.062, 0, 0.088, { tStart: POST_CREDITS_AT + 0.08, ry: 0.07 });
+  ex.shaadiRing = popper(L, s4, S, A.shaadiRing(0.047), 0.068, 0, 0.096, { tStart: POST_CREDITS_AT + 0.16, ry: -0.09 });
+  ex.shaadiThali = popper(L, s4, S, A.shaadiThaliProp(0.066), 0.164, 0, 0.136, { tStart: POST_CREDITS_AT + 0.20, ry: -0.18 });
+  ex.shaadiHangings = [];
+  for (const [hx, hy, col, sd] of [
+    [-0.162, 0.206, '#fde047', 1],
+    [0.162, 0.206, '#fde047', 2],
+  ]) {
+    const g = new THREE.Group();
+    g.add(cutMesh(A.shaadiHanging(0.036, col, sd)));
+    const th = thread(0.14); th.position.set(0, 0, -0.0004); g.add(th);
+    g.position.set(hx, hy, 0.034); K.add(g);
+    ex.shaadiHangings.push({ g, y: hy, ph: sd * 1.7 });
+  }
 
   return { L, ex };
 }
