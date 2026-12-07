@@ -68,6 +68,13 @@ body {
   width: 100%;
 }
 
+@media (pointer: coarse) {
+  #scroll-spacer {
+    height: 1450vh;
+    height: 1450svh;
+  }
+}
+
 #viewport {
   position: fixed;
   inset: 0;
@@ -76,6 +83,14 @@ body {
   overflow: hidden;
   pointer-events: none;
   contain: strict;
+}
+
+body.mobile-lite #viewport::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(125% 95% at 50% 48%, rgba(255, 245, 228, 0) 56%, rgba(28, 15, 8, 0.24) 100%);
 }
 
 #stage,

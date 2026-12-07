@@ -5,21 +5,24 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp, seg, ss, eio, eo, back, TAU, mulberry, track, spring } from './lib.js';
 import { makeBook, coverCanvases, texOf, BW, BD, PG } from './book.js';
-import { pages, buildSets, buildSlats, updatePops, RISE, FOLD } from './sets.js';
+import { setArtScale } from './art.js';
+import { pagesAsync, buildSetsAsync, buildSlats, updatePops, RISE, FOLD } from './sets.js';
 import { makeActor } from './actors.js';
-import { particles, configureCutMesh } from './cutmesh.js';
+import { particles, configureCutMesh, paperBumpTex } from './cutmesh.js';
 import { makePost } from './post.js';
 import { DUR, OPEN, CLOSE, TURNS, POST_CREDITS_AT } from './story.js';
 import * as HUD from './hud.js';
 import { createStudioIntro } from './intro.js';
 import { buildRoom } from './room.js';
-import { startHum, updateHum, updateSfx, unlockSfx, suspendSfx, resumeSfx, isAudioUnlocked, resetSfxCursor } from './sfx.js';
+import { authorizeSfx, pauseSfx, resetSfxCursor, updateSfx, playCardClick } from './sfx.js';
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
 const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches || false;
 const isMobileDevice = isCoarsePointer || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+if (isMobileDevice) document.body.classList.add('mobile-lite');
 configureCutMesh({ anisotropy: isMobileDevice ? 2 : 8, alphaToCoverage: !isMobileDevice });
+setArtScale(isMobileDevice ? 0.54 : 0.85);
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
@@ -27,65 +30,23 @@ const studioIntro = createStudioIntro(document.body);
 let introT = 0;
 let introDone = false;
 let appAssetsReady = false;
-let fallbackAudioHooked = false;
 
 studioIntro.update(0);
 
-function detachAudioRetry() {
-  if (!fallbackAudioHooked) return;
-  fallbackAudioHooked = false;
-  for (const evt of ['pointerdown', 'touchstart', 'touchend', 'wheel', 'keydown', 'click']) {
-    window.removeEventListener(evt, retryAudioGesture, true);
-  }
-}
+const yieldFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
-function retryAudioGesture() {
-  if (document.hidden) return;
-  unlockSfx(() => {
-    detachAudioRetry();
-    startHum();
-  });
-}
-
-function ensureHumPlayback() {
-  if (document.hidden) return;
-  if (isAudioUnlocked()) {
-    detachAudioRetry();
-    startHum();
-    return;
-  }
-  unlockSfx(() => {
-    detachAudioRetry();
-    startHum();
-  });
-  if (!isAudioUnlocked() && !fallbackAudioHooked) {
-    fallbackAudioHooked = true;
-    for (const evt of ['pointerdown', 'touchstart', 'touchend', 'wheel', 'keydown', 'click']) {
-      window.addEventListener(evt, retryAudioGesture, { passive: true, capture: true });
-    }
-  }
-}
-
-// Start animation intro loop & sound immediately while assets stream in parallel
-ensureHumPlayback();
+// Smooth 60fps wordmark intro loop running continuously while background assets build incrementally
 const preIntroStartWall = performance.now();
 let preIntroRaf = 0;
 function preIntroTick() {
   if (appAssetsReady || introDone) return;
   introT = Math.min(3.45, Math.max(0, (performance.now() - preIntroStartWall) / 1000));
   studioIntro.update(introT);
-  updateHum(0);
   preIntroRaf = requestAnimationFrame(preIntroTick);
 }
 preIntroRaf = requestAnimationFrame(preIntroTick);
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) suspendSfx();
-  else resumeSfx(ensureHumPlayback);
-});
-window.addEventListener('pagehide', suspendSfx);
-
-const getWebglDpr = () => Math.min(isMobileDevice ? 1.05 : 1.5, window.devicePixelRatio || 1);
+const getWebglDpr = () => Math.min(isMobileDevice ? 1.15 : 1.5, window.devicePixelRatio || 1);
 const getHudDpr = () => Math.min(1.5, window.devicePixelRatio || 1);
 
 let viewW = Math.max(1, stageEl.clientWidth || window.innerWidth);
@@ -93,7 +54,8 @@ let viewH = Math.max(1, stageEl.clientHeight || window.innerHeight);
 let dpr = getWebglDpr();
 let hudDpr = getHudDpr();
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: isMobileDevice, powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = !import.meta.env.PROD;
 renderer.setPixelRatio(dpr);
 renderer.setSize(viewW, viewH, false);
 renderer.shadowMap.enabled = true;
@@ -187,7 +149,6 @@ const [ , , hdr, lamp, , tea, realClock ] = await Promise.all([
 ]);
 
 hdr.mapping = THREE.EquirectangularReflectionMapping;
-scene.environment = hdr; scene.background = hdr; scene.backgroundBlurriness = 0.24;
 scene.backgroundRotation.set(0, 2.2, 0); scene.environmentRotation.set(0, 2.2, 0);
 
 const wt = n => {
@@ -197,12 +158,27 @@ const wt = n => {
 };
 const wdiff = wt('diff'), wnor = wt('nor'), wrough = wt('rough');
 wdiff.colorSpace = THREE.SRGBColorSpace;
+const deskShape = new THREE.Shape();
+deskShape.moveTo(-1.595, -1.095); deskShape.lineTo(1.595, -1.095);
+deskShape.lineTo(1.595, 1.095); deskShape.lineTo(-1.595, 1.095); deskShape.closePath();
+const deskGeo = new THREE.ExtrudeGeometry(deskShape, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 });
+deskGeo.rotateX(Math.PI / 2);
+deskGeo.translate(0, 0.016, 0);
+{
+  const p = deskGeo.attributes.position, uv = deskGeo.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3.2 + 0.5, p.getZ(i) / 2.2 + 0.5);
+  uv.needsUpdate = true;
+}
 const desk = new THREE.Mesh(
-  new THREE.BoxGeometry(3.2, 0.04, 2.2),
-  new THREE.MeshStandardMaterial({ map: wdiff, normalMap: wnor, roughnessMap: wrough, color: '#c8a588', envMapIntensity: 0.8 })
+  deskGeo,
+  new THREE.MeshStandardMaterial({
+    map: wdiff, normalMap: wnor, normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: wrough, roughness: 0.82, color: '#c49d7d', envMapIntensity: 0.42,
+  })
 );
 desk.position.set(0, -0.02, 0.28); desk.receiveShadow = true; scene.add(desk);
 const room = buildRoom(scene, { diff: wdiff, nor: wnor, rough: wrough });
+await yieldFrame();
 
 if (lamp) lamp.traverse(o => {
   if (o.isMesh && o.material.name.includes('light')) {
@@ -226,27 +202,29 @@ if (realClock) realClock.traverse(o => {
   }
 });
 
-// ---------- Book & Five Spreads ----------
+// ---------- Book & Five Spreads (built incrementally so opening animation stays 60fps) ----------
 const texScale = isMobileDevice ? 0.625 : 1;
 const book = makeBook(coverCanvases(texScale));
 scene.add(book.root);
+await yieldFrame();
 
-const P = pages(texScale), PT = {};
+const P = await pagesAsync(texScale, yieldFrame), PT = {};
 for (const k in P) PT[k] = texOf(P[k]);
 const SPREAD = [
   { sky: PT.sky0, ground: PT.ground0 },
-  { sky: PT.sky1day, skyNight: PT.sky1night, ground: PT.ground1 },
+  { sky: PT.sky1day, skyNight: PT.sky1night, ground: PT.ground1, groundNight: PT.ground1night },
   { sky: PT.sky2, ground: PT.ground2 },
-  { sky: PT.sky3, ground: PT.ground3 },
+  { sky: PT.sky3, skyDawn: PT.sky3dawn, ground: PT.ground3, groundDawn: PT.ground3dawn },
   { skyThanks: PT.sky4thanks, groundThanks: PT.ground4thanks, sky: PT.sky4, ground: PT.ground4 },
 ];
-const { L: POPS, ex: EX } = buildSets(book, photos);
+const { L: POPS, ex: EX } = await buildSetsAsync(book, photos, yieldFrame);
 const PHOTO_CARDS = POPS.filter(r => r.photo && r.photoMesh);
 const photoRaycaster = new THREE.Raycaster();
 const photoPointer = new THREE.Vector2();
 let hoveredPhoto = null;
 let activeSpread = 0;
 buildSlats(book, PT.sky1day, PT.sky1night, EX);
+await yieldFrame();
 
 // Scene-scoped photo viewer: only cards belonging to the currently open spread are navigable.
 const viewer = document.getElementById('photo-viewer');
@@ -276,6 +254,8 @@ function showGalleryItem(index) {
 function openGallery(selected) {
   galleryItems = PHOTO_CARDS.filter(r => r.spread === activeSpread && r.g.visible && r.photo?.image);
   if (!galleryItems.length) return;
+  authorizeSfx();
+  playCardClick();
   galleryIndex = Math.max(0, galleryItems.indexOf(selected));
   viewerThumbs.replaceChildren(...galleryItems.map((r, i) => {
     const button = document.createElement('button');
@@ -349,6 +329,7 @@ const vratis = vratiCols.map(([top, topS]) => makeActor({ top, topS, saree: true
 const vaibhav  = makeActor({ top: '#0284c7', topS: '#0369a1', pants: '#1e293b', prop: 'sparkler' }, 0.041);
 const shinu    = makeActor({ top: '#ec4899', topS: '#be185d', pants: '#334155', prop: 'sparkler' }, 0.040);
 for (const a of [narrator, nanaji, mohan, harshit, vaibhav, shinu, ...vratis]) book.stage.add(a.root, a.shadow);
+await yieldFrame();
 
 // ---------- Optimized Lighting & Adaptive Shadow Resolution ----------
 const shadowSize = isMobileDevice ? 1024 : 2048;
@@ -375,17 +356,17 @@ const _sunDuskCol = new THREE.Color('#ffaa5b');
 const _lightsOut = { sunI: 0, sunCol: new THREE.Color('#fff1d6'), lampI: 0, hemiI: 0, envI: 0 };
 function lightsAt(t) {
   const isNight1 = seg(t, 12.1, 12.8);
-  const isDawn0  = seg(t, 26.5, 30.8) * (1 - seg(t, 30.8, 32.8));
-  const sunrise  = seg(t, 30.8, 33.2);
+  const isDawn0  = seg(t, 26.5, 30.35) * (1 - seg(t, 30.35, 32.0));
+  const sunrise  = seg(t, 30.35, 33.1);
   const coldNight = Math.max(isNight1 * (1 - seg(t, 18.4, 19.2)), isDawn0);
   const duskWarm = seg(t, 18.8, 25.6) * (1 - seg(t, 25.8, 26.5));
   const shaadiDim = seg(t, 40.05, 40.45) * (1 - seg(t, 41.50, 41.95));
   const shaadiBright = seg(t, POST_CREDITS_AT + 1.0, POST_CREDITS_AT + 1.8);
-  _lightsOut.sunI = (lerp(1.42, 0.62, coldNight) + duskWarm * 0.25 + sunrise * 0.28 + shaadiBright * 0.14) * (1 - shaadiDim * 0.52);
-  _lightsOut.sunCol.copy(_sunBaseCol).lerp(_sunNightCol, coldNight * 0.75).lerp(_sunDuskCol, duskWarm * 0.6 + sunrise * 0.5);
-  _lightsOut.lampI = 0.40 + isNight1 * 0.30 + duskWarm * 0.25 + sunrise * 0.30 + shaadiBright * 0.15;
-  _lightsOut.hemiI = (lerp(0.45, 0.22, coldNight) + sunrise * 0.12) * (1 - shaadiDim * 0.45);
-  _lightsOut.envI = lerp(0.60, 0.30, coldNight) * (1 - shaadiDim * 0.35);
+  _lightsOut.sunI = (lerp(1.44, 0.64, coldNight) + duskWarm * 0.28 + sunrise * 0.42 + shaadiBright * 0.16) * (1 - shaadiDim * 0.52);
+  _lightsOut.sunCol.copy(_sunBaseCol).lerp(_sunNightCol, coldNight * 0.72).lerp(_sunDuskCol, duskWarm * 0.62 + sunrise * 0.58);
+  _lightsOut.lampI = 0.42 + isNight1 * 0.32 + duskWarm * 0.25 + sunrise * 0.34 + shaadiBright * 0.18;
+  _lightsOut.hemiI = (lerp(0.46, 0.24, coldNight) + sunrise * 0.16) * (1 - shaadiDim * 0.45);
+  _lightsOut.envI = lerp(0.62, 0.32, coldNight) * (1 - shaadiDim * 0.35);
   return _lightsOut;
 }
 
@@ -393,10 +374,11 @@ function lightsAt(t) {
 const PS = [];
 const R_P = mulberry(77);
 {
-  const data = [...Array(28)].map(() => ({ x: -0.25 + R_P() * 0.55, y: 0.04 + R_P() * 0.26, z: 0.05 + R_P() * 0.35, sp: 0.4 + R_P() * 0.6, ph: R_P() * TAU, s: 0.001 + R_P() * 0.0012 }));
-  const im = particles(new THREE.SphereGeometry(1, 5, 5), new THREE.MeshBasicMaterial({ color: '#fff2cc', transparent: true, opacity: 0.55 }), 28, (i, t, idle) => {
+  const dustN = isMobileDevice ? 30 : 48;
+  const data = [...Array(dustN)].map(() => ({ x: -0.26 + R_P() * 0.56, y: 0.03 + R_P() * 0.27, z: 0.04 + R_P() * 0.36, sp: 0.38 + R_P() * 0.62, ph: R_P() * TAU, s: 0.0009 + R_P() * 0.0014 }));
+  const im = particles(new THREE.SphereGeometry(1, 5, 5), new THREE.MeshBasicMaterial({ color: '#fff2cc', transparent: true, opacity: 0.58 }), dustN, (i, t, idle) => {
     const p = data[i];
-    return { x: p.x + Math.sin(idle * p.sp + p.ph) * 0.015, y: p.y + Math.sin(idle * 0.7 + p.ph) * 0.01, z: p.z, s: p.s };
+    return { x: p.x + Math.sin(idle * p.sp + p.ph) * 0.017, y: p.y + Math.sin(idle * 0.68 + p.ph) * 0.012, z: p.z + Math.cos(idle * 0.45 + p.ph) * 0.006, s: p.s };
   });
   scene.add(im); PS.push(im);
 }
@@ -566,7 +548,7 @@ const _focusIntroPos = new THREE.Vector3(0, 0.04, 0.16);
 const _focusTgtPos = new THREE.Vector3();
 const _tobleroneVec = new THREE.Vector3(0.048, PG + 0.032, 0.192);
 const _lateVec = new THREE.Vector3(0.11, PG + 0.028, 0.145);
-const _boomVec = new THREE.Vector3(0.11, PG + 0.065, 0.09);
+const _boomVec = new THREE.Vector3(0.005, PG + 0.148, 0.048);
 
 function renderScene(t, idle = 0, flyU = 1) {
   t = clamp(t, 0, DUR);
@@ -579,7 +561,10 @@ function renderScene(t, idle = 0, flyU = 1) {
   let turning = -1;
   for (let i = 0; i < TURNS.length; i++) if (t >= TURNS[i][0] + 0.22 && t < TURNS[i][1] - 0.05) turning = i;
 
-  const gMap = (spread === 4 && t < POST_CREDITS_AT) ? SPREAD[4].groundThanks : SPREAD[spread].ground;
+  let gMap = SPREAD[spread].ground;
+  if (spread === 1 && t >= 12.45) gMap = SPREAD[1].groundNight;
+  else if (spread === 3 && t >= 30.35) gMap = SPREAD[3].groundDawn;
+  else if (spread === 4 && t < POST_CREDITS_AT) gMap = SPREAD[4].groundThanks;
   if (gMap !== lastGroundMap) {
     lastGroundMap = gMap;
     book.groundMat.map = gMap;
@@ -588,6 +573,7 @@ function renderScene(t, idle = 0, flyU = 1) {
   const skyIdx = turning >= 0 ? turning : spread;
   let bMap = SPREAD[skyIdx].sky;
   if (skyIdx === 1 && t > 12.6) bMap = SPREAD[1].skyNight;
+  else if (skyIdx === 3 && t >= 30.35) bMap = SPREAD[3].skyDawn;
   else if (skyIdx === 4 && t < POST_CREDITS_AT) bMap = SPREAD[4].skyThanks;
   if (bMap !== lastBackMap) {
     lastBackMap = bMap;
@@ -625,36 +611,67 @@ function renderScene(t, idle = 0, flyU = 1) {
     }
   }
 
-  EX.train.g.position.x = lerp(-0.14, 0.06, eio(seg(t, 2.35, 5.2)));
+  const trainMove = seg(t, 2.35, 5.2);
+  EX.train.g.position.x = lerp(-0.14, 0.06, eio(trainMove));
+  EX.train.m.position.y = Math.abs(Math.sin(t * 24)) * 0.0014 * Math.sin(trainMove * Math.PI);
+  EX.train.m.rotation.z = Math.sin(t * 14) * 0.012 * Math.sin(trainMove * Math.PI);
+  const s0vis = t > RISE[0] && t < FOLD[0] + 0.3;
+  EX.s0Birds?.forEach(b => {
+    b.g.visible = s0vis;
+    if (!b.g.visible) return;
+    b.g.position.y = b.y + Math.sin(idle * 2.2 + b.ph) * 0.005;
+    b.g.rotation.z = Math.sin(idle * 3.0 + b.ph) * 0.06;
+  });
 
   const s1vis = t > RISE[1] && t < FOLD[1] + 0.3;
   EX.clock.m.rotation.z = Math.sin(t * 28) * 0.06 * seg(t, 8.6, 9.5) * (1 - seg(t, 11.2, 12.0));
-  EX.storm.visible = s1vis && t < 12.2;
+  EX.storm.visible = s1vis && t < 11.85;
   EX.storm.position.y = 0.21 + (1 - spring(t - 8.4, 4, 0.45)) * 0.14 + Math.sin(idle * 2.0) * 0.003;
   EX.slats.forEach((g, i) => {
     g.visible = s1vis;
-    g.rotation.y = Math.PI * eio(seg(t, 12.18 + i * 0.14, 12.68 + i * 0.14));
+    g.rotation.y = Math.PI * eio(seg(t, 12.14 + i * 0.085, 12.56 + i * 0.085));
   });
   EX.fairy.forEach(f => {
-    f.g.visible = s1vis && t > 12.25;
-    f.g.position.y = f.y + (1 - spring(t - 12.35 - f.ph * 0.03, 5, 0.4)) * 0.16;
+    f.g.visible = s1vis && t > 12.50;
+    f.g.position.y = f.y + (1 - spring(t - 12.55 - f.ph * 0.03, 5, 0.4)) * 0.14 + Math.sin(idle * 1.4 + f.ph) * 0.002;
+    f.g.rotation.z = Math.sin(idle * 1.1 + f.ph) * 0.016;
   });
+  if (EX.speaker?.g.visible) {
+    const pulse = 1 + Math.abs(Math.sin(idle * 5.2)) * 0.045;
+    EX.speaker.m.scale.set(pulse, 1 / Math.sqrt(pulse), 1);
+  }
+  if (EX.guitar?.g.visible) {
+    EX.guitar.m.rotation.z = Math.sin(idle * 3.4) * 0.045;
+  }
 
   EX.sWaves.forEach((r, k) => {
     r.m.position.x = Math.sin((t + idle * 0.4) * 2.0 + k * 1.4) * 0.008 * (k % 2 ? -1 : 1);
   });
+  if (EX.s2Boat?.g.visible) {
+    EX.s2Boat.m.position.x = Math.sin((t + idle * 0.5) * 1.6) * 0.009;
+    EX.s2Boat.m.rotation.z = Math.sin((t + idle * 0.5) * 2.4) * 0.035;
+  }
 
   const s3vis = t > RISE[3] && t < FOLD[3] + 0.3;
+  if (EX.bucket?.g.visible && t < 30.2) {
+    EX.bucket.m.rotation.z = Math.sin(idle * 28) * 0.018;
+  } else if (EX.bucket) {
+    EX.bucket.m.rotation.z = 0;
+  }
   const fwStart = [28.75, 29.15, 29.55];
   EX.fw.forEach((f, idx) => {
-    const k = back(seg(t, fwStart[idx], fwStart[idx] + 0.35), 2.1) * (1 - ss(seg(t, 30.6, 31.1)));
+    const k = back(seg(t, fwStart[idx], fwStart[idx] + 0.35), 2.1) * (1 - ss(seg(t, 30.3, 30.8)));
     f.g.visible = s3vis && k > 0.01;
     f.g.scale.setScalar(Math.max(0.01, k));
     f.g.rotation.z = (t + idle * 0.3) * (idx % 2 ? 0.5 : -0.5);
   });
-  EX.sun.visible = s3vis;
-  EX.sun.position.y = lerp(-0.11, 0.005, eo(seg(t, 30.8, 33.0)));
-  EX.sun.children[0].rotation.z = Math.sin(t * 1.5 + idle) * 0.04;
+  const sunU = eo(seg(t, 30.35, 32.85));
+  EX.sun.visible = s3vis && sunU > 0.01;
+  if (EX.sun.visible) {
+    EX.sun.position.y = lerp(0.004, 0.026, sunU);
+    EX.sun.scale.set(1 + Math.sin(idle * 2.2) * 0.025, clamp(lerp(0.18, 1.0, sunU), 0.18, 1), 1);
+    EX.sun.children[0].rotation.z = Math.sin(t * 1.5 + idle) * 0.04;
+  }
 
   const s4Thanks = spread === 4 && t > RISE[4] && t < POST_CREDITS_AT - 0.22;
   EX.thanksLanterns.forEach((f, idx) => {
@@ -681,8 +698,12 @@ function renderScene(t, idle = 0, flyU = 1) {
     const w = seg(t, 2.6, 6.2), ph = w * 14;
     const hop = Math.sin(seg(t, 3.1, 3.6) * Math.PI) * 0.012;
     setActor(narrator, true, lerp(-0.07, 0.04, w), hop, 0.165, 1, { walk: ph, stride: w > 0 && w < 1 ? 1 : 0, armL: Math.sin(ph) * 0.4, armR: 0.25, mouth: 'happy', eyes: 'happy', blink: bl, prop: 'suitcase' });
-  } else if (spread === 3 && t < 31.0 && t > TURNS[2][1] - 0.2) {
-    setActor(narrator, true, -0.05 + Math.sin(t * 36) * 0.0015, 0, 0.16, 1, { eyes: 'wide', mouth: 'o', lean: Math.sin(t * 32) * 0.06, armL: -0.6, armR: -0.6, prop: null });
+  } else if (spread === 3 && t > TURNS[2][1] - 0.15 && t < FOLD[3] + 0.15) {
+    if (t < 30.35) {
+      setActor(narrator, true, -0.068 + Math.sin(t * 34) * 0.0014, 0, 0.170, 1, { eyes: 'wide', mouth: 'o', lean: Math.sin(t * 30) * 0.05, armL: -0.55, armR: -0.55, prop: null });
+    } else {
+      setActor(narrator, true, -0.068, 0, 0.170, 1, { eyes: 'happy', mouth: 'smile', armL: 0.45, armR: 0.45, blink: bl, prop: null });
+    }
   } else if (s4ThanksActors) {
     setActor(narrator, true, -0.138, 0, 0.195, 1, { eyes: 'happy', mouth: 'smile', armL: 0.3, armR: 0.9, prop: null });
   } else if (s4Shaadi) {
@@ -691,53 +712,53 @@ function renderScene(t, idle = 0, flyU = 1) {
     setActor(narrator, false);
   }
 
-  const nVis = spread === 1 && t > TURNS[0][1] - 0.2 && t < 12.15;
+  const nVis = spread === 1 && t > TURNS[0][1] - 0.2 && t < 11.85;
   setActor(nanaji, nVis, -0.04, Math.abs(Math.sin(t * 10)) * 0.004 * seg(t, 8.8, 11.0), 0.145, 1, { eyes: 'angry', mouth: 'open', armL: 0.9, armR: 1.1 + Math.sin(t * 14) * 0.3 });
 
-  const mVis = (spread === 1 && t >= 12.25 && t < TURNS[1][0]) || s4Shaadi;
+  const mVis = (spread === 1 && t >= 12.60 && t < TURNS[1][0]) || s4Shaadi;
   if (s4Shaadi) {
     const hop = Math.sin(seg(t, 41.15, 41.65) * Math.PI) * 0.016 + Math.abs(Math.sin(idle * 5.0)) * 0.003;
     setActor(mohan, true, 0.008, hop, 0.145, 1, { shades: true, mouth: 'grin', armL: 1.5, armR: 1.5, prop: null });
   } else if (mVis) {
-    const rescue = eo(seg(t, 13.0, 15.6));
-    setActor(mohan, true, lerp(-0.14, 0.02, rescue), Math.abs(Math.sin(rescue * 10)) * 0.003, 0.145, 1, { walk: rescue * 12, stride: rescue < 1 ? 1 : 0, eyes: 'open', mouth: 'grin', prop: 'shield' });
-    setActor(harshit, true, lerp(0.11, 0.075, rescue), 0, 0.14, -1, { walk: rescue * 12, stride: rescue < 1 ? 1 : 0, eyes: 'wide', mouth: 'open', armL: 1.2, armR: 1.2 });
+    const rescue = eo(seg(t, 12.95, 15.5));
+    setActor(mohan, true, lerp(-0.085, -0.024, rescue), Math.abs(Math.sin(rescue * 10)) * 0.003, 0.174, 1, { walk: rescue * 12, stride: rescue < 1 ? 1 : 0, eyes: 'open', mouth: 'grin', prop: 'shield' });
+    setActor(harshit, true, lerp(0.088, 0.044, rescue), 0, 0.172, -1, { walk: rescue * 12, stride: rescue < 1 ? 1 : 0, eyes: 'wide', mouth: 'open', armL: 1.2, armR: 1.2 });
   } else {
     setActor(mohan, false);
     setActor(harshit, false);
   }
 
-  const qVis = (spread === 2 && t > TURNS[1][1] - 0.2 && t < TURNS[2][0]) || (spread === 3 && t > 30.8 && t < TURNS[3][0]);
+  const qVis = (spread === 2 && t > TURNS[1][1] - 0.2 && t < TURNS[2][0]) || (spread === 3 && t >= 30.25 && t < TURNS[3][0]);
   vratis.forEach((v, idx) => {
-    const px = -0.065 + idx * 0.056, pz = spread === 2 ? 0.155 : 0.125;
+    const px = (spread === 2 ? -0.065 : -0.072) + idx * 0.056, pz = spread === 2 ? 0.155 : 0.128;
     setActor(v, qVis, px, Math.sin((t + idle * 0.5) * 2 + idx) * 0.001, pz, 1, { eyes: 'happy', mouth: 'smile', armL: 0.35, armR: 0.35, blink: bl });
   });
 
   const v2 = spread === 2 && t > 21.85 && t < TURNS[2][0];
-  const v3 = spread === 3 && t > 28.0 && t < 31.2;
+  const v3 = spread === 3 && t > 27.60 && t < 30.85;
   setActor(
     vaibhav,
     v2 || v3 || s4ThanksActors || s4Shaadi,
-    v2 ? lerp(0.18, 0.09, eo(seg(t, 22.3, 23.2))) : (s4ThanksActors ? 0.136 : (s4Shaadi ? 0.112 : 0.06)),
+    v2 ? lerp(0.18, 0.09, eo(seg(t, 22.3, 23.2))) : (s4ThanksActors ? 0.136 : (s4Shaadi ? 0.112 : 0.105)),
     s4Shaadi ? Math.abs(Math.sin(idle * 4.5 + 1)) * 0.003 : 0,
-    v2 ? 0.175 : (s4ThanksActors ? 0.195 : (s4Shaadi ? 0.172 : 0.155)),
+    v2 ? 0.175 : (s4ThanksActors ? 0.195 : (s4Shaadi ? 0.172 : 0.176)),
     -1,
     { eyes: 'happy', mouth: 'grin', armL: 1.35, armR: 1.35, prop: v3 ? 'sparkler' : null }
   );
   setActor(
     shinu,
     v3 || s4ThanksActors || s4Shaadi,
-    s4ThanksActors ? 0.090 : (s4Shaadi ? -0.145 : -0.09),
+    s4ThanksActors ? 0.090 : (s4Shaadi ? -0.145 : 0.054),
     s4Shaadi ? Math.abs(Math.sin(idle * 4.5 + 2)) * 0.003 : 0,
-    s4ThanksActors ? 0.205 : (s4Shaadi ? 0.186 : 0.155),
+    s4ThanksActors ? 0.205 : (s4Shaadi ? 0.186 : 0.170),
     s4ThanksActors ? -1 : 1,
     { eyes: 'happy', mouth: 'grin', armL: 1.3, armR: 1.3, prop: v3 ? 'sparkler' : null }
   );
 
   const Lt = lightsAt(t);
-  sun.intensity = Lt.sunI; sun.color.copy(Lt.sunCol); sun.position.set(-0.20, 0.95, 0.42);
+  sun.intensity = Lt.sunI; sun.color.copy(Lt.sunCol); sun.position.set(-0.24, 0.90, 0.46);
   spot.intensity = Lt.lampI * 2.1; bulb.intensity = Lt.lampI * 0.35; hemi.intensity = Lt.hemiI;
-  scene.environmentIntensity = Lt.envI; scene.backgroundIntensity = 0.65 + Lt.envI * 0.35;
+  scene.environmentIntensity = Lt.envI; scene.backgroundIntensity = 0.54 + Lt.envI * 0.24;
 
   const [px, py, pz, tx, ty, tz, fov, aper, foc] = camTrack(t);
   const landCam = responsiveCam(px, py, pz, tx, ty, tz, fov, t);
@@ -754,7 +775,11 @@ function renderScene(t, idle = 0, flyU = 1) {
     room.setFade(0);
   }
 
-  cam.position.set(rc.px, rc.py, rc.pz);
+  // Gentle organic handheld 50mm lens breathing once landed at the book
+  const breath = inFly ? 0 : 1;
+  const bx = Math.sin(idle * 0.52) * 0.0020 * breath;
+  const by = Math.cos(idle * 0.38) * 0.0012 * breath;
+  cam.position.set(rc.px + bx, rc.py + by, rc.pz);
   if (Math.abs(rc.fov - lastFov) > 1e-4 || Math.abs(cam.aspect - lastAspect) > 1e-4) {
     cam.fov = rc.fov;
     cam.updateProjectionMatrix();
@@ -767,9 +792,9 @@ function renderScene(t, idle = 0, flyU = 1) {
   post.dof.focus = inFly
     ? cam.position.distanceTo(_focusIntroPos)
     : (foc > 0.001 ? foc : cam.position.distanceTo(_focusTgtPos));
-  post.dof.aper = inFly ? lerp(0.55, aper, smoother(flyU)) : aper;
+  post.dof.aper = inFly ? lerp(0.55, aper, smoother(flyU)) : aper * 1.06;
   post.dof.maxCoc = isMobileDevice ? 7 : 11;
-  post.bloom.strength = 0.14; post.bloom.threshold = 1.90;
+  post.bloom.strength = 0.13; post.bloom.threshold = 2.02;
 
   for (const p of PS) p.userData.update(t, idle);
   post.composer.render();
@@ -800,6 +825,7 @@ const scrollCue = document.getElementById('scroll-cue');
 
 let targetT = 0;
 let curT = 0;
+let curScrollY = window.scrollY || 0;
 let scrollLockActive = false;
 let cueWasVisible = null;
 let lastProgressScale = -1;
@@ -808,7 +834,7 @@ const markActive = () => { lastActiveAt = performance.now(); };
 
 const updateScrollCue = () => {
   if (!scrollCue) return;
-  const shouldShow = introDone && window.scrollY < 24 && curT < 0.35;
+  const shouldShow = introDone && curScrollY < 24 && curT < 0.35;
   if (shouldShow !== cueWasVisible) {
     cueWasVisible = shouldShow;
     scrollCue.classList.toggle('visible', shouldShow);
@@ -822,8 +848,8 @@ const setProgress = ratio => {
   progressBar.style.transform = `scaleX(${r})`;
 };
 
-if (window.scrollY > 0) window.scrollTo(0, 0);
-studioIntro?.update(0);
+if (window.scrollY > 0) { window.scrollTo(0, 0); curScrollY = 0; }
+studioIntro?.update(introT);
 updateScrollCue();
 
 const blockIntroScroll = e => {
@@ -853,8 +879,9 @@ setScrollLock(!introDone);
 
 const syncTarget = () => {
   markActive();
+  curScrollY = window.scrollY || 0;
   if (!introDone) {
-    if (window.scrollY !== 0) window.scrollTo(0, 0);
+    if (curScrollY !== 0) { window.scrollTo(0, 0); curScrollY = 0; }
     targetT = 0;
     curT = 0;
     setProgress(0);
@@ -862,14 +889,18 @@ const syncTarget = () => {
     return;
   }
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-  targetT = clamp(window.scrollY / maxS, 0, 1) * DUR;
+  targetT = clamp(curScrollY / maxS, 0, 1) * DUR;
   setProgress(targetT / DUR);
   updateScrollCue();
 };
 
 window.addEventListener('scroll', syncTarget, { passive: true });
-window.addEventListener('touchstart', markActive, { passive: true });
-window.addEventListener('wheel', markActive, { passive: true });
+window.addEventListener('touchstart', () => { markActive(); authorizeSfx(); }, { passive: true });
+window.addEventListener('pointerdown', () => { markActive(); authorizeSfx(); }, { passive: true });
+window.addEventListener('wheel', () => { markActive(); authorizeSfx(); }, { passive: true });
+window.addEventListener('keydown', () => { authorizeSfx(); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseSfx(); });
+window.addEventListener('pagehide', pauseSfx);
 window.addEventListener('resize', syncTarget, { passive: true });
 syncTarget();
 
@@ -880,7 +911,6 @@ window.setIntroTime = sec => {
   studioIntro.update(introT);
   const flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
   targetT = curT = 0;
-  resetSfxCursor(0);
   markActive();
   updateScrollCue();
   renderScene(0, 0, flyU);
@@ -892,7 +922,8 @@ window.scrollToTime = t => {
   introT = INTRO_END;
   studioIntro.update(99, 0);
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-  window.scrollTo(0, (clamp(t, 0, DUR) / DUR) * maxS);
+  curScrollY = (clamp(t, 0, DUR) / DUR) * maxS;
+  window.scrollTo(0, curScrollY);
   targetT = curT = clamp(t, 0, DUR);
   resetSfxCursor(curT);
   markActive();
@@ -900,22 +931,46 @@ window.scrollToTime = t => {
   updateScrollCue();
   renderScene(curT, 0, 1);
 };
-function warmupSceneGPU() {
-  for (const k in PT) renderer.initTexture(PT[k]);
-  book.groundMat.map = SPREAD[0].ground;
-  book.backMat.map = SPREAD[0].sky;
+async function warmupSceneGPUAsync() {
+  // Yield-spaced PMREM bake first so HDR prefiltering never stalls one monolithic frame
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  await yieldFrame();
+  const envRT = pmrem.fromEquirectangular(hdr);
+  scene.environment = envRT.texture;
+  scene.background = envRT.texture;
+  scene.backgroundBlurriness = 0.24;
+  pmrem.dispose();
+  hdr.dispose();
+  await yieldFrame();
+
+  // Pre-upload all spread pages, bump tooth & unique prop/extra cutout textures directly across lightweight animation frames
+  const initTextures = new Set([paperBumpTex(), ...Object.values(PT)]);
+  for (const r of POPS) {
+    if (r.m?.userData?.tex) initTextures.add(r.m.userData.tex);
+  }
+  for (const arr of [EX.fairy, EX.fw, EX.s0Birds, EX.thanksLanterns, EX.shaadiHangings, [EX.storm, EX.sun]]) {
+    if (!arr) continue;
+    for (const item of arr) {
+      const grp = item?.g || item;
+      grp?.traverse(o => { if (o.isMesh && o.material?.map) initTextures.add(o.material.map); });
+    }
+  }
+  const texList = [...initTextures];
+  for (let i = 0; i < texList.length; i++) {
+    renderer.initTexture(texList[i]);
+    if (i % 4 === 3) await yieldFrame();
+  }
+
   book.leafFront.material.map = SPREAD[0].ground;
   book.leafFront.material.emissiveMap = SPREAD[0].ground;
   book.leafFront.material.needsUpdate = true;
   book.leafBack.material.map = SPREAD[1].sky;
   book.leafBack.material.emissiveMap = SPREAD[1].sky;
   book.leafBack.material.needsUpdate = true;
-  lastGroundMap = SPREAD[0].ground;
-  lastBackMap = SPREAD[0].sky;
   lastLeafFrontMap = SPREAD[0].ground;
   lastLeafBackMap = SPREAD[1].sky;
 
-  // Put camera & open book into a full-frustum overview so every spread prop, actor, leaf & particle compiles upfront
   book.setOpen(Math.PI / 2);
   book.setLeaf(0.45);
   cam.position.set(0.0, 0.25, 0.72);
@@ -928,29 +983,60 @@ function warmupSceneGPU() {
   sun.intensity = Lt0.sunI; sun.color.copy(Lt0.sunCol); sun.position.set(-0.20, 0.95, 0.42);
   spot.intensity = Lt0.lampI * 2.1; bulb.intensity = Lt0.lampI * 0.35; hemi.intensity = Lt0.hemiI;
 
-  PS[0].userData.update(0, 0);
+  // Enable ONE representative of each shared material archetype (no 5-spread shadow pileup during warmup!)
+  const allActors = [narrator, nanaji, mohan, harshit, vaibhav, shinu, ...vratis];
+  for (const r of POPS) r.g.visible = (r.spread === 0);
+  allActors.forEach((a, idx) => { a.root.visible = a.shadow.visible = (idx === 0 || idx === 1); });
+  EX.slats.forEach((g, idx) => { g.visible = (idx === 0); });
+  EX.storm.visible = true;
+  EX.fairy.forEach((f, idx) => { f.g.visible = (idx === 0); });
+  EX.fw.forEach((f, idx) => { f.g.visible = (idx === 0); });
+  EX.sun.visible = true;
+  EX.s0Birds?.forEach(b => { b.g.visible = true; });
+  EX.thanksLanterns?.forEach((f, idx) => { f.g.visible = (idx === 0); });
+  EX.shaadiHangings?.forEach((f, idx) => { f.g.visible = (idx === 0); });
   PS[1].userData.update(22.9, 0);
   PS[2].userData.update(29.0, 0);
   PS[3].userData.update(42.0, 0);
+  room.setFade(0.5);
 
-  const visBackup = [];
-  scene.traverse(o => {
-    visBackup.push([o, o.visible]);
-    o.visible = true;
-  });
-  renderer.compile(scene, cam);
+  if (renderer.compileAsync) await renderer.compileAsync(scene, cam);
+  else renderer.compile(scene, cam);
+  await yieldFrame();
   post.composer.render();
-  for (const [o, wasVis] of visBackup) o.visible = wasVis;
+  await yieldFrame();
+
+  for (const r of POPS) r.g.visible = false;
+  allActors.forEach(a => { a.root.visible = false; a.shadow.visible = false; });
+  EX.slats.forEach(g => { g.visible = false; });
+  EX.storm.visible = false;
+  EX.fairy.forEach(f => { f.g.visible = false; });
+  EX.fw.forEach(f => { f.g.visible = false; });
+  EX.sun.visible = false;
+  EX.s0Birds?.forEach(b => { b.g.visible = false; });
+  EX.thanksLanterns?.forEach(f => { f.g.visible = false; });
+  EX.shaadiHangings?.forEach(f => { f.g.visible = false; });
+  PS[1].userData.update(0, 0);
+  PS[2].userData.update(0, 0);
+  PS[3].userData.update(0, 0);
+
+  book.groundMat.map = SPREAD[0].ground;
+  book.groundMat.needsUpdate = true;
+  book.backMat.map = SPREAD[0].sky;
+  book.backMat.needsUpdate = true;
+  lastGroundMap = SPREAD[0].ground;
+  lastBackMap = SPREAD[0].sky;
   book.setLeaf(0);
   book.setOpen(0);
+  room.setFade(1);
+  desk.scale.set(0.518, 1, 0.472);
   lastFov = -1;
 }
-warmupSceneGPU();
+await warmupSceneGPUAsync();
 
 window.READY = true;
 appAssetsReady = true;
 cancelAnimationFrame(preIntroRaf);
-ensureHumPlayback();
 
 let tPrev = null;
 let lastRenderAt = 0;
@@ -983,6 +1069,7 @@ function tick(now) {
     }
   }
   updateScrollCue();
+  updateSfx(curT, introDone && moving);
 
   // While #studio-intro is 100% opaque (introT < 3.50), skip redrawing the hidden 3D scene behind it so logo motion stays 60fps
   const introOpaque = !introDone && introT < 3.50;
@@ -992,8 +1079,6 @@ function tick(now) {
     lastRenderAt = now;
     renderScene(curT, now * 0.001, flyU);
   }
-  updateHum(introDone ? curT : 0);
-  if (introDone) updateSfx(curT);
   requestAnimationFrame(tick);
 }
 renderScene(0, 0, 0);

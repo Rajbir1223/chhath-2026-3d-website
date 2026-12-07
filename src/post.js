@@ -81,7 +81,7 @@ class DofScenePass extends Pass {
 }
 
 const vignetteShader = {
-  uniforms: { tDiffuse: { value: null }, amt: { value: 0.28 }, fade: { value: 1 }, warm: { value: 0.14 } },
+  uniforms: { tDiffuse: { value: null }, amt: { value: 0.24 }, fade: { value: 1 }, warm: { value: 0.16 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float amt, fade, warm;
     void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - .5; d.x *= 1.25; float v = 1. - amt * smoothstep(.25, .85, length(d));
@@ -89,23 +89,31 @@ const vignetteShader = {
 };
 
 export function makePost(renderer, scene, camera, w, h, { mobile = false } = {}) {
+  if (mobile) {
+    // Direct hardware-antialiased swapchain render on phones (skips multi-pass HalfFloat/DoF render targets for 60fps scroll)
+    return {
+      composer: { render() { renderer.render(scene, camera); }, setSize() {} },
+      dof: { focus: 0.3, aper: 3.0, maxCoc: 0 },
+      bloom: { strength: 0, threshold: 2, resolution: new THREE.Vector2(w, h) },
+      vig: {},
+      resize() {},
+    };
+  }
   const composer = new EffectComposer(renderer);
-  const dof = new DofScenePass(scene, camera, w, h, mobile);
-  const bloom = mobile ? null : new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.45, 1.90);
+  const dof = new DofScenePass(scene, camera, w, h, false);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.45, 1.90);
   const vig = new ShaderPass(vignetteShader);
   const out = new OutputPass();
   composer.addPass(dof);
-  if (bloom) composer.addPass(bloom);
+  composer.addPass(bloom);
   composer.addPass(vig);
   composer.addPass(out);
   return {
-    composer, dof,
-    bloom: bloom || { strength: 0, threshold: 2, resolution: new THREE.Vector2(w, h) },
-    vig,
+    composer, dof, bloom, vig,
     resize(cssW, cssH, dpr) {
       composer._pixelRatio = dpr;
       composer.setSize(cssW, cssH);
-      if (bloom) bloom.resolution.set(Math.max(1, Math.round(cssW * dpr)), Math.max(1, Math.round(cssH * dpr)));
+      bloom.resolution.set(Math.max(1, Math.round(cssW * dpr)), Math.max(1, Math.round(cssH * dpr)));
     }
   };
 }

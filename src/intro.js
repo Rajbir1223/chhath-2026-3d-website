@@ -114,20 +114,16 @@ export function createStudioIntro(rootEl) {
       const outWords = 1 - smoother((tIntro - 3.45) / 1.00);
       const op1 = in1 * outWords;
       const sc1 = 0.94 + in1 * 0.06;
-      const blur1 = (1 - in1) * 5.0 + (1 - outWords) * 3.0;
-      r1.setAttribute('opacity', op1.toFixed(4));
+      r1.style.opacity = op1.toFixed(4);
       r1.style.transformOrigin = '450px 42px';
       r1.style.transform = `scale(${sc1.toFixed(4)})`;
-      r1.style.filter = blur1 > 0.05 ? `blur(${blur1.toFixed(2)}px)` : 'none';
 
       const in2 = smoother((tIntro - 0.55) / 1.35);
       const op2 = in2 * outWords;
       const sc2 = 0.96 + in2 * 0.04;
-      const blur2 = (1 - in2) * 6.0 + (1 - outWords) * 2.5;
-      r2.setAttribute('opacity', op2.toFixed(4));
+      r2.style.opacity = op2.toFixed(4);
       r2.style.transformOrigin = '450px 104px';
       r2.style.transform = `scale(${sc2.toFixed(4)})`;
-      r2.style.filter = blur2 > 0.05 ? `blur(${blur2.toFixed(2)}px)` : 'none';
 
       // Subtle VFX studio silver sweep gliding smoothly across the wordmark
       const sx = -260 + smoother((tIntro - 0.55) / 2.65) * 1420;

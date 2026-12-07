@@ -40,9 +40,9 @@ function rugTexture() {
   x.lineWidth = 8;
   x.strokeRect(52, 52, 408, 408);
   const R = mulberry(37);
-  for (let i = 0; i < 4200; i++) {
-    x.fillStyle = `rgba(90,65,45,${0.04 + R() * 0.08})`;
-    x.fillRect(R() * 512, R() * 512, 3, 2);
+  for (let i = 0; i < 1200; i++) {
+    x.fillStyle = `rgba(90,65,45,${0.06 + R() * 0.10})`;
+    x.fillRect(R() * 512, R() * 512, 4, 2.5);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -58,9 +58,9 @@ function plasterTexture() {
   x.fillStyle = grd;
   x.fillRect(0, 0, 512, 512);
   const R = mulberry(63);
-  for (let i = 0; i < 4500; i++) {
-    x.fillStyle = `rgba(${R() < 0.5 ? '255,252,244' : '110,95,75'},${0.015 + R() * 0.03})`;
-    x.fillRect(R() * 512, R() * 512, 2 + R() * 4, 2 + R() * 3);
+  for (let i = 0; i < 1200; i++) {
+    x.fillStyle = `rgba(${R() < 0.5 ? '255,252,244' : '110,95,75'},${0.025 + R() * 0.04})`;
+    x.fillRect(R() * 512, R() * 512, 3 + R() * 5, 3 + R() * 4);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -149,14 +149,14 @@ export function buildRoom(scene, walnutMaps) {
   const H_WALL = CEIL_Y - FLOOR_Y;
   const MID_Y = (FLOOR_Y + CEIL_Y) * 0.5;
 
-  const wallMat = reg(new THREE.MeshStandardMaterial({ map: plasterTexture(), roughness: 0.94 }));
-  const hallMat = reg(new THREE.MeshStandardMaterial({ color: '#6b5b4b', roughness: 0.95 }));
-  const trimMat = reg(new THREE.MeshStandardMaterial({ map: woodGrainTexture('#4e3221', 0.20), roughness: 0.62 }));
-  const woodDarkMat = reg(new THREE.MeshStandardMaterial({ map: woodGrainTexture('#361f12', 0.24), roughness: 0.54 }));
-  const cushionMat = reg(new THREE.MeshStandardMaterial({ map: cushionTexture(), roughness: 0.92 }));
-  const floorMat = reg(new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.72 }));
-  const rugMat = reg(new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 0.96 }));
-  const brassMat = reg(new THREE.MeshStandardMaterial({ color: '#d8a648', metalness: 0.84, roughness: 0.25 }));
+  const wallMat = reg(new THREE.MeshStandardMaterial({ map: plasterTexture(), roughness: 0.96, envMapIntensity: 0.28 }));
+  const hallMat = reg(new THREE.MeshStandardMaterial({ color: '#6b5b4b', roughness: 0.96, envMapIntensity: 0.22 }));
+  const trimMat = reg(new THREE.MeshStandardMaterial({ map: woodGrainTexture('#4e3221', 0.20), roughness: 0.68, envMapIntensity: 0.45 }));
+  const woodDarkMat = reg(new THREE.MeshStandardMaterial({ map: woodGrainTexture('#361f12', 0.24), roughness: 0.62, envMapIntensity: 0.45 }));
+  const cushionMat = reg(new THREE.MeshStandardMaterial({ map: cushionTexture(), roughness: 0.94, envMapIntensity: 0.25 }));
+  const floorMat = reg(new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.72, envMapIntensity: 0.45 }));
+  const rugMat = reg(new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 0.97, envMapIntensity: 0.22 }));
+  const brassMat = reg(new THREE.MeshStandardMaterial({ color: '#d8a648', metalness: 0.88, roughness: 0.22, envMapIntensity: 1.0 }));
 
   // Hardwood floor across corridor + study room & cozy rug under table
   box(4.6, 0.04, 6.4, floorMat, 0, FLOOR_Y - 0.02, 1.85);
@@ -270,14 +270,14 @@ export function buildRoom(scene, walnutMaps) {
     box(0.18, 0.22, 0.045, bm, -1.72, FLOOR_Y + 1.05, 0.16 + i * 0.058);
   });
 
-  // Moody warm interior glow & soft corridor fill (fade cleanly upon landing on tabletop)
+  // Moody warm interior glow & soft corridor fill added to scene permanently so hiding room never alters light shader count
   const roomLight = new THREE.PointLight('#ffd89c', 1.65, 7.5, 1.6);
   roomLight.position.set(0.15, 1.32, 0.75);
-  g.add(roomLight);
+  scene.add(roomLight);
 
   const hallLight = new THREE.PointLight('#ffe0b8', 0.42, 5.0, 1.8);
   hallLight.position.set(-0.25, 1.05, 3.85);
-  g.add(hallLight);
+  scene.add(hallLight);
 
   scene.add(g);
 
@@ -286,6 +286,8 @@ export function buildRoom(scene, walnutMaps) {
     setFade(alpha) {
       const a = Math.max(0, Math.min(1, alpha));
       g.visible = a > 0.005;
+      roomLight.intensity = 1.65 * a;
+      hallLight.intensity = 0.42 * a;
       if (!g.visible) return;
       const isBlend = a < 0.995;
       for (const m of mats) {
@@ -293,8 +295,6 @@ export function buildRoom(scene, walnutMaps) {
         m.opacity = m.userData.baseOpacity * a;
         m.depthWrite = !isBlend;
       }
-      roomLight.intensity = 1.65 * a;
-      hallLight.intensity = 0.42 * a;
     },
   };
 }

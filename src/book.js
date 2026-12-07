@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mulberry, TAU } from './lib.js';
 import { cv, INK } from './paper.js';
-import { texOf } from './cutmesh.js';
+import { texOf, paperBumpTex } from './cutmesh.js';
 
 export const BW = 0.44, BD = 0.30;
 export const BT = 0.0038, HB = 0.0112;
@@ -113,13 +113,40 @@ export function coverCanvases(scale = 1) {
     y.save(); fn(y, 'rgb(0,85,255)'); y.restore();
   };
 
-  // Ornate border & corner marigold studs
+  // French-groove spine hinge crease & subtle worn linen edge patina on left edge
+  const gSpine = x.createLinearGradient(18, 0, 128, 0);
+  gSpine.addColorStop(0, 'rgba(30,4,8,0.34)');
+  gSpine.addColorStop(0.55, 'rgba(30,4,8,0.12)');
+  gSpine.addColorStop(0.75, 'rgba(255,215,175,0.08)');
+  gSpine.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gSpine; x.fillRect(0, 0, 128, h);
+  x.fillStyle = 'rgba(25,3,6,0.28)'; x.fillRect(54, 0, 6, h);
+  x.fillStyle = 'rgba(255,210,175,0.09)'; x.fillRect(61, 0, 3, h);
+
+  // Ornate border, bookbinding stitch lines, floral corner flourishes & marigold studs
   both((k, col) => {
     k.strokeStyle = col;
     k.lineWidth = 11; k.strokeRect(86, 86, w - 172, h - 172);
     k.lineWidth = 4; k.strokeRect(118, 118, w - 236, h - 236);
-    for (const [cx, cy] of [[118, 118], [w - 118, 118], [118, h - 118], [w - 118, h - 118]]) {
+    k.save();
+    k.setLineDash([14, 14]);
+    k.lineWidth = 3;
+    k.strokeRect(58, 58, w - 116, h - 116);
+    k.restore();
+    for (const [cx, cy, sx, sy] of [
+      [118, 118, 1, 1], [w - 118, 118, -1, 1], [118, h - 118, 1, -1], [w - 118, h - 118, -1, -1],
+    ]) {
       k.beginPath(); k.arc(cx, cy, 34, 0, TAU); k.fillStyle = col; k.fill();
+      k.beginPath();
+      k.moveTo(cx + sx * 42, cy + sy * 8);
+      k.quadraticCurveTo(cx + sx * 68, cy + sy * 14, cx + sx * 76, cy + sy * 38);
+      k.quadraticCurveTo(cx + sx * 46, cy + sy * 44, cx + sx * 42, cy + sy * 8);
+      k.fill();
+      k.beginPath();
+      k.moveTo(cx + sx * 8, cy + sy * 42);
+      k.quadraticCurveTo(cx + sx * 14, cy + sy * 68, cx + sx * 38, cy + sy * 76);
+      k.quadraticCurveTo(cx + sx * 44, cy + sy * 46, cx + sx * 8, cy + sy * 42);
+      k.fill();
     }
   });
 
@@ -189,22 +216,38 @@ function gutter(g, axis) {
   g.computeVertexNormals();
 }
 
+function bevelBoardGeo(w, h, d, b = 0.0008) {
+  const s = new THREE.Shape();
+  const hw = Math.max(0.001, w * 0.5 - b), hh = Math.max(0.001, h * 0.5 - b);
+  s.moveTo(-hw, -hh); s.lineTo(hw, -hh); s.lineTo(hw, hh); s.lineTo(-hw, hh); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.0004, d - b * 2), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2 });
+  g.center();
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
+  uv.needsUpdate = true;
+  return g;
+}
+
 export function makeBook(cover) {
   const root = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ map: clothTexture(), roughness: 0.90 });
+  const bump = paperBumpTex();
+  const cloth = new THREE.MeshStandardMaterial({ map: clothTexture(), bumpMap: bump, bumpScale: 0.0005, roughness: 0.88, envMapIntensity: 0.42 });
   const edge = texOf(edgeCanvas()); edge.wrapS = edge.wrapT = THREE.RepeatWrapping;
-  const edgeMat = new THREE.MeshStandardMaterial({ map: edge, roughness: 0.94 });
-  const pageTop = new THREE.MeshStandardMaterial({ color: '#ddd0b4', roughness: 0.96 });
-  const ribbonMat = new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.72 });
+  const edgeMat = new THREE.MeshStandardMaterial({ map: edge, bumpMap: bump, bumpScale: 0.00035, roughness: 0.94, envMapIntensity: 0.25 });
+  const pageTop = new THREE.MeshStandardMaterial({ color: '#ddd0b4', roughness: 0.96, envMapIntensity: 0.22 });
+  const ribbonMat = new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.44, envMapIntensity: 0.65, side: THREE.DoubleSide });
 
-  // Delicate crimson silk bookmark ribbon draped over fore-edge onto table
+  // Delicate crimson satin bookmark ribbon with classic swallowtail V-cut tip draped over fore-edge
   const ribbon = new THREE.Group();
-  const rTop = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.0012, 0.022), ribbonMat);
+  const rTop = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.0010, 0.022), ribbonMat);
   rTop.position.set(0.095, BT + HB - 0.0022, BD - 0.002);
   rTop.rotation.x = 0.35;
-  const rDrop = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.0012, 0.024), ribbonMat);
-  rDrop.position.set(0.096, 0.0014, BD + 0.012);
-  rDrop.rotation.x = 0.08; rDrop.rotation.y = 0.14;
+  const rTailShape = new THREE.Shape();
+  rTailShape.moveTo(-0.0055, 0); rTailShape.lineTo(0.0055, 0);
+  rTailShape.lineTo(0.0055, 0.024); rTailShape.lineTo(0, 0.018); rTailShape.lineTo(-0.0055, 0.024); rTailShape.closePath();
+  const rDrop = new THREE.Mesh(new THREE.ExtrudeGeometry(rTailShape, { depth: 0.0008, bevelEnabled: false }), ribbonMat);
+  rDrop.rotation.x = Math.PI * 0.46; rDrop.rotation.z = -0.14;
+  rDrop.position.set(0.095, 0.0020, BD + 0.002);
   rDrop.castShadow = true;
   ribbon.add(rTop, rDrop);
   root.add(ribbon);
@@ -218,7 +261,9 @@ export function makeBook(cover) {
   contactAO.position.set(0, 0.0005, BD / 2 + 0.003);
   root.add(contactAO);
 
-  const lb = new THREE.Mesh(new THREE.BoxGeometry(BW + 0.014, BT, BD + 0.008), cloth);
+  const lbGeo = bevelBoardGeo(BW + 0.014, BD + 0.008, BT, 0.0007);
+  lbGeo.rotateX(Math.PI / 2);
+  const lb = new THREE.Mesh(lbGeo, cloth);
   lb.position.set(0, BT / 2, BD / 2 + 0.003);
   const lp = new THREE.Mesh(new THREE.BoxGeometry(BW - 0.006, HB - 0.0006, BD - 0.008), [edgeMat, edgeMat, pageTop, pageTop, edgeMat, edgeMat]);
   lp.position.set(0, BT + (HB - 0.0006) / 2, BD / 2 - 0.001);
@@ -233,31 +278,31 @@ export function makeBook(cover) {
 
   const up = new THREE.Mesh(new THREE.BoxGeometry(BW - 0.006, BD - 0.008, HB), [edgeMat, edgeMat, edgeMat, edgeMat, pageTop, pageTop]);
   up.position.set(0, BD / 2 - 0.001, -HB / 2);
-  const ub = new THREE.Mesh(new THREE.BoxGeometry(BW + 0.014, BD + 0.008, BT), cloth);
+  const ub = new THREE.Mesh(bevelBoardGeo(BW + 0.014, BD + 0.008, BT, 0.0007), cloth);
   ub.position.set(0, BD / 2 + 0.003, -HB - BT / 2);
   const coverTex = texOf(cover.c), mr = texOf(cover.m, { linear: true });
-  const coverMat = new THREE.MeshStandardMaterial({ map: coverTex, roughnessMap: mr, metalnessMap: mr, roughness: 1, metalness: 1 });
+  const coverMat = new THREE.MeshStandardMaterial({ map: coverTex, roughnessMap: mr, metalnessMap: mr, bumpMap: bump, bumpScale: 0.0008, roughness: 1, metalness: 1, envMapIntensity: 0.85 });
   const cp = new THREE.Mesh(new THREE.PlaneGeometry(BW + 0.010, BD + 0.004), coverMat);
   cp.rotation.x = Math.PI; cp.position.set(0, BD / 2 + 0.003, -HB - BT - 0.0003);
   for (const m of [up, ub, cp]) { m.castShadow = m.receiveShadow = true; open.add(m); }
 
   const groundGeo = new THREE.PlaneGeometry(BW - 0.012, BD - 0.012, 1, 30);
   groundGeo.rotateX(-Math.PI / 2); groundGeo.translate(0, 0, (BD - 0.012) / 2); gutter(groundGeo, 'z');
-  const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#ffffff' });
+  const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.92, bumpMap: bump, bumpScale: 0.00045, envMapIntensity: 0.24, color: '#ffffff' });
   const ground = new THREE.Mesh(groundGeo, groundMat); ground.position.y = 0.0003; ground.receiveShadow = true;
   const stage = new THREE.Group(); hinge.add(stage); stage.add(ground);
 
   const backGeo = new THREE.PlaneGeometry(BW - 0.012, BD - 0.012, 1, 30);
   backGeo.translate(0, (BD - 0.012) / 2, 0); gutter(backGeo, 'y');
-  const backMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#ffffff' });
+  const backMat = new THREE.MeshStandardMaterial({ roughness: 0.92, bumpMap: bump, bumpScale: 0.00045, envMapIntensity: 0.24, color: '#ffffff' });
   const back = new THREE.Mesh(backGeo, backMat); back.position.z = 0.0003; back.receiveShadow = true; open.add(back);
   const sky = new THREE.Group(); open.add(sky);
 
   // Integrated curvature turning page (front = old ground, back = new sky)
   const NS = 40, mkLeafGeo = () => new THREE.PlaneGeometry(BW - 0.008, 1, 1, NS);
   const lf = mkLeafGeo(), lb2 = mkLeafGeo();
-  const leafFront = new THREE.Mesh(lf, new THREE.MeshStandardMaterial({ roughness: 0.92, side: THREE.FrontSide }));
-  const leafBack = new THREE.Mesh(lb2, new THREE.MeshStandardMaterial({ roughness: 0.92, side: THREE.BackSide }));
+  const leafFront = new THREE.Mesh(lf, new THREE.MeshStandardMaterial({ roughness: 0.92, bumpMap: bump, bumpScale: 0.00042, envMapIntensity: 0.24, side: THREE.FrontSide }));
+  const leafBack = new THREE.Mesh(lb2, new THREE.MeshStandardMaterial({ roughness: 0.92, bumpMap: bump, bumpScale: 0.00042, envMapIntensity: 0.24, side: THREE.BackSide }));
   const uvB = lb2.attributes.uv;
   for (let i = 0; i < uvB.count; i++) uvB.setY(i, 1 - lf.attributes.uv.getY(i));
   uvB.needsUpdate = true;

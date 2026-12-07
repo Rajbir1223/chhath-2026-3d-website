@@ -59,5 +59,5 @@ export const CHAPTERS = [
 
 export const CREDITS = [
   'Paper Pop-Up Interactive Memoir · Chhath 2026 (Aurangabad)',
-  'Family Archive Photographs & Story · Real Desk Props: Poly Haven (CC0) · Calm Audio: Kalimba Synthesis',
+  'Family Archive Photographs & Story · Real Desk Props: Poly Haven (CC0)',
 ];

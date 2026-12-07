@@ -19,12 +19,33 @@ export function texOf(c, o = {}) {
   return t;
 }
 
+let sharedPaperBump = null;
+export function paperBumpTex() {
+  if (sharedPaperBump) return sharedPaperBump;
+  const c = document.createElement('canvas'); c.width = c.height = 192;
+  const x = c.getContext('2d');
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 192, 192);
+  let s = 1337;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 1800; i++) {
+    const v = 96 + Math.floor(rnd() * 68);
+    x.fillStyle = `rgba(${v},${v},${v},0.36)`;
+    x.fillRect(rnd() * 192, rnd() * 192, 1 + rnd() * 2.4, 1 + rnd() * 1.8);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 4);
+  sharedPaperBump = t;
+  return t;
+}
+
 const matCache = new Map();
 export function cutMats(tex, backCol = '#efe8da') {
   const k = tex.uuid + '|' + backCol;
   if (matCache.has(k)) return matCache.get(k);
-  const front = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: useAlphaToCoverage, roughness: 0.88, side: THREE.FrontSide });
-  const back = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: useAlphaToCoverage, roughness: 0.92, side: THREE.BackSide });
+  const bump = paperBumpTex();
+  const front = new THREE.MeshStandardMaterial({ map: tex, bumpMap: bump, bumpScale: 0.00042, alphaTest: 0.5, alphaToCoverage: useAlphaToCoverage, roughness: 0.90, envMapIntensity: 0.28, side: THREE.FrontSide });
+  const back = new THREE.MeshStandardMaterial({ map: tex, bumpMap: bump, bumpScale: 0.00042, alphaTest: 0.5, alphaToCoverage: useAlphaToCoverage, roughness: 0.94, envMapIntensity: 0.26, side: THREE.BackSide });
   const bc = new THREE.Color(backCol);
   back.onBeforeCompile = s => {
     s.uniforms.backCol = { value: bc };

@@ -57,9 +57,9 @@ export function paperFill(x, w, h, col, seed = 1, mott = 0.06) {
 // Dilate silhouette rings to build off-white border + grey cardboard cut thickness + top paper grain
 export function finishCut(art, border = 14, o = {}) {
   const w = art.width, h = art.height, out = cv(w, h), x = out.getContext('2d');
-  const rings = o.fast ? [1, 0.5] : [1, 0.66, 0.33];
+  const rings = [1, 0.5];
   const dil = (r, col) => {
-    const c = cv(w, h), y = c.getContext('2d'), n = o.fast ? 12 : Math.max(16, Math.round(r * 1.2));
+    const c = cv(w, h), y = c.getContext('2d'), n = o.fast ? 10 : Math.max(12, Math.round(r * 0.9));
     for (const k of rings) {
       const rr = r * k;
       for (let i = 0; i < n; i++) {
@@ -73,7 +73,7 @@ export function finishCut(art, border = 14, o = {}) {
     return c;
   };
   if (border > 0) {
-    x.drawImage(dil(border + (o.fast ? 1.4 : 2.5), o.edge || '#b9ad9c'), 0, o.fast ? 0.8 : 1.5);
+    x.drawImage(dil(border + (o.fast ? 1.4 : 2.2), o.edge || '#b9ad9c'), 0, o.fast ? 0.8 : 1.3);
     x.drawImage(dil(border, o.paper || '#fffdf7'), 0, 0);
   }
   x.drawImage(art, 0, 0);

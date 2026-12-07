@@ -2,23 +2,31 @@
 import { mulberry, TAU, clamp, lerp } from './lib.js';
 import { cv, finishCut, sh, blob, smoothClosed, smoothOpen, crescent, INK, rr } from './paper.js';
 
-export const PPM = 5200; // pixels per metre
+export const PPM = 5200; // canonical drawing scale (pixels per metre)
+let artScale = 0.85;
+export function setArtScale(s) {
+  artScale = clamp(s, 0.35, 1.0);
+}
 const LW = 9, LW2 = 5;
 
 export function cut(wm, hm, draw, o = {}) {
-  const pad = o.pad ?? 28;
-  const cw = Math.round(wm * PPM) + pad * 2;
-  const ch = Math.round(hm * PPM) + pad * 2;
+  const s = o.scale ?? artScale;
+  const rawPad = o.pad ?? 28;
+  const pad = Math.round(rawPad * s);
+  const ppm = PPM * s;
+  const cw = Math.round(wm * ppm) + pad * 2;
+  const ch = Math.round(hm * ppm) + pad * 2;
   const c = cv(cw, ch), x = c.getContext('2d');
   x.save();
-  x.translate(pad, pad);
+  x.scale(s, s);
+  x.translate(rawPad, rawPad);
   draw(x, wm * PPM, hm * PPM);
   x.restore();
-  const fin = o.raw ? c : finishCut(c, o.border ?? 14, o);
+  const fin = o.raw ? c : finishCut(c, Math.max(4, Math.round((o.border ?? 14) * s)), o);
   return {
     c: fin,
-    w: fin.width / PPM,
-    h: fin.height / PPM,
+    w: fin.width / ppm,
+    h: fin.height / ppm,
     ax: o.ax ?? 0.5,
     ay: o.ay ?? (1 - pad / fin.height),
     pad,
@@ -228,7 +236,7 @@ export function pizzaBox(wm = 0.072) {
     // Open pizza pie inside
     x.beginPath(); x.ellipse(w * 0.5, h * 0.64, w * 0.36, h * 0.24, 0, 0, TAU); sh(x, '#f59e0b', LW2);
     x.beginPath(); x.ellipse(w * 0.5, h * 0.64, w * 0.30, h * 0.19, 0, 0, TAU); sh(x, '#fde047', 3);
-    // Peppy red slices & herbs
+    // Peppy red slices & warm melted golden cheese
     for (let i = 0; i < 6; i++) {
       const a = i / 6 * TAU;
       x.beginPath(); x.moveTo(w * 0.5, h * 0.64);
@@ -238,10 +246,11 @@ export function pizzaBox(wm = 0.072) {
     for (const [px, py] of [[0.42, 0.58], [0.58, 0.60], [0.50, 0.72], [0.36, 0.66], [0.64, 0.68]]) {
       x.beginPath(); x.arc(w * px, h * py, 10, 0, TAU); sh(x, '#dc2626', 3);
     }
-    // Tilted lid
+    // Tilted crimson-and-cream box lid
     x.save(); x.translate(w * 0.5, h * 0.45);
     rr(x, -w * 0.44, -h * 0.42, w * 0.88, h * 0.40, 10); sh(x, '#ffffff', LW);
-    x.fillStyle = '#dc2626'; x.font = `bold ${Math.round(h * 0.16)}px "Lilita One"`;
+    rr(x, -w * 0.39, -h * 0.36, w * 0.78, h * 0.28, 7); sh(x, '#fef2f2', 3, '#dc2626');
+    x.fillStyle = '#b91c1c'; x.font = `bold ${Math.round(h * 0.15)}px "Lilita One"`;
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('PIZZA PARTY!', 0, -h * 0.22);
     x.restore();
@@ -370,22 +379,22 @@ export function fireworkCard(rm = 0.044, col1 = '#facc15', col2 = '#f43f5e', see
   }, { ay: 0.5 });
 }
 
-// Rising sun on a wooden pop-up pull-stick (Usha Dawn)
-export function sunOnStick(rm = 0.036, stickH = 0.095) {
-  return cut(rm * 2.2, rm * 2 + stickH, (x, w, h) => {
+// Rising sun on a collapsible horizon pull-stick (Usha Dawn, pivot at bottom edge so it never pokes below book!)
+export function sunOnStick(rm = 0.036, stickH = 0.042) {
+  return cut(rm * 2.3, rm * 2 + stickH, (x, w, h) => {
     const cx = w * 0.5, cy = rm * PPM + 10;
-    rr(x, cx - 12, cy, 24, stickH * PPM, 8); sh(x, '#9a683a', LW2);
+    rr(x, cx - 10, cy, 20, stickH * PPM, 8); sh(x, '#9a683a', LW2);
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * TAU;
       x.beginPath();
-      x.moveTo(cx + Math.cos(a) * rm * PPM * 0.72, cy + Math.sin(a) * rm * PPM * 0.72);
-      x.lineTo(cx + Math.cos(a) * rm * PPM * 1.05, cy + Math.sin(a) * rm * PPM * 1.05);
+      x.moveTo(cx + Math.cos(a) * rm * PPM * 0.74, cy + Math.sin(a) * rm * PPM * 0.74);
+      x.lineTo(cx + Math.cos(a) * rm * PPM * 1.12, cy + Math.sin(a) * rm * PPM * 1.12);
       x.lineWidth = 14; x.strokeStyle = '#fb923c'; x.lineCap = 'round'; x.stroke();
     }
-    blob(x, cx, cy, rm * PPM * 0.78, rm * PPM * 0.78, 0.02, 77);
+    blob(x, cx, cy, rm * PPM * 0.80, rm * PPM * 0.80, 0.02, 77);
     sh(x, '#fde047', LW);
     blob(x, cx, cy, rm * PPM * 0.54, rm * PPM * 0.54, 0.02, 78);
-    sh(x, '#fef08a', 0);
+    sh(x, '#fef9c3', 0);
   });
 }
 
@@ -684,4 +693,194 @@ export function shaadiHanging(wm = 0.040, col = '#fde047', seed = 1) {
       sh(x, col, 4);
     }
   }, { ay: 0.5 });
+}
+
+// Auspicious Courtyard Banana Leaves & Marigold Pillar Stalk (Spread 0: Nahay-Khay)
+export function bananaTreeProp(hm = 0.088, mirror = 1) {
+  const wm = hm * 0.62;
+  return cut(wm, hm, (x, w, h) => {
+    x.save();
+    if (mirror < 0) { x.translate(w, 0); x.scale(-1, 1); }
+    rr(x, w * 0.36, h * 0.25, w * 0.20, h * 0.74, 8); sh(x, '#15803d', LW2);
+    for (const [ang, lx, ly] of [[-0.65, 0.38, 0.32], [0.55, 0.52, 0.36], [-0.30, 0.40, 0.20], [0.28, 0.50, 0.22]]) {
+      x.save(); x.translate(w * lx, h * ly); x.rotate(ang);
+      blob(x, 0, -56, 32, 68, 0.06, Math.round((ang + 2) * 10)); sh(x, '#22c55e', 5);
+      x.beginPath(); x.moveTo(0, -4); x.lineTo(0, -110); x.lineWidth = 4; x.strokeStyle = '#14532d'; x.stroke();
+      x.restore();
+    }
+    blob(x, w * 0.46, h * 0.38, 22, 22, 0.08, 9); sh(x, '#f59e0b', 4);
+    x.restore();
+  });
+}
+
+// Charming Paper Dove / Sparrow Silhouette Hanging on Thread (Spread 0)
+export function paperBird(wm = 0.028, mirror = 1) {
+  const hm = wm * 0.72;
+  return cut(wm, hm, (x, w, h) => {
+    x.save();
+    if (mirror < 0) { x.translate(w, 0); x.scale(-1, 1); }
+    blob(x, w * 0.50, h * 0.58, w * 0.34, h * 0.22, 0.04, 1); sh(x, '#fffbeb', 4);
+    x.beginPath(); x.moveTo(w * 0.45, h * 0.48); x.quadraticCurveTo(w * 0.22, h * 0.08, w * 0.62, h * 0.36); x.closePath();
+    sh(x, '#fde68a', 4);
+    x.beginPath(); x.moveTo(w * 0.80, h * 0.54); x.lineTo(w * 0.94, h * 0.50); x.lineTo(w * 0.82, h * 0.60); x.closePath();
+    sh(x, '#f59e0b', 3);
+    x.restore();
+  }, { ay: 0.5 });
+}
+
+// Retro Family Scooter Rushing Late on Kharna Morning (Spread 1A)
+export function scooterProp(wm = 0.062) {
+  const hm = wm * 0.68;
+  return cut(wm, hm, (x, w, h) => {
+    for (const wx of [0.22, 0.78]) {
+      x.beginPath(); x.arc(w * wx, h * 0.80, h * 0.16, 0, TAU); sh(x, '#334155', LW2);
+      x.beginPath(); x.arc(w * wx, h * 0.80, h * 0.07, 0, TAU); sh(x, '#e2e8f0', 3);
+    }
+    const body = () => {
+      x.beginPath();
+      x.moveTo(w * 0.12, h * 0.64);
+      x.quadraticCurveTo(w * 0.18, h * 0.42, w * 0.44, h * 0.52);
+      x.lineTo(w * 0.62, h * 0.54);
+      x.lineTo(w * 0.74, h * 0.26);
+      x.lineTo(w * 0.86, h * 0.28);
+      x.lineTo(w * 0.84, h * 0.68);
+      x.closePath();
+    };
+    crescent(x, body, '#0f766e', 10, 8, '#14b8a6'); body(); sh(x, null, LW2);
+    rr(x, w * 0.22, h * 0.40, w * 0.28, h * 0.12, 8); sh(x, '#78350f', 4);
+    x.beginPath(); x.arc(w * 0.84, h * 0.34, 15, 0, TAU); sh(x, '#fef08a', 4);
+  });
+}
+
+// Honey-Wood Rooftop Concert Acoustic Guitar (Spread 1B)
+export function rooftopGuitar(wm = 0.044) {
+  const hm = wm * 1.45;
+  return cut(wm, hm, (x, w, h) => {
+    rr(x, w * 0.42, h * 0.06, w * 0.16, h * 0.52, 6); sh(x, '#78350f', LW2);
+    rr(x, w * 0.36, h * 0.04, w * 0.28, h * 0.12, 6); sh(x, '#451a03', 4);
+    const body = () => {
+      x.beginPath();
+      x.ellipse(w * 0.5, h * 0.72, w * 0.38, h * 0.24, 0, 0, TAU);
+      x.ellipse(w * 0.5, h * 0.54, w * 0.28, h * 0.17, 0, 0, TAU);
+    };
+    crescent(x, body, '#b45309', 10, 8, '#f59e0b'); body(); sh(x, null, LW);
+    x.beginPath(); x.arc(w * 0.5, h * 0.58, w * 0.12, 0, TAU); sh(x, '#451a03', 4);
+  });
+}
+
+// Floating Folded Paper Boat Carrying Glowing Diya (Spread 2: Sandhya River)
+export function floatingDiyaBoat(wm = 0.046) {
+  const hm = wm * 0.65;
+  return cut(wm, hm, (x, w, h) => {
+    x.beginPath();
+    x.moveTo(w * 0.08, h * 0.64);
+    x.lineTo(w * 0.50, h * 0.22);
+    x.lineTo(w * 0.92, h * 0.64);
+    x.lineTo(w * 0.74, h * 0.94);
+    x.lineTo(w * 0.26, h * 0.94);
+    x.closePath();
+    sh(x, '#fb7185', LW2);
+    x.beginPath(); x.ellipse(w * 0.5, h * 0.62, 22, 10, 0, 0, TAU); sh(x, '#b45309', 4);
+    x.beginPath(); x.moveTo(w * 0.5, h * 0.36); x.quadraticCurveTo(w * 0.58, h * 0.52, w * 0.5, h * 0.60);
+    x.quadraticCurveTo(w * 0.42, h * 0.52, w * 0.5, h * 0.36); sh(x, '#fef08a', 3);
+  });
+}
+
+// 2:00 AM Ice-Cold Water Bucket, Brass Mugga & Chilled Folding Camp Chair (Spread 3: Usha Arghya)
+export function coldBucketProp(wm = 0.044) {
+  const hm = wm * 0.98;
+  return cut(wm, hm, (x, w, h) => {
+    x.beginPath(); x.arc(w * 0.45, h * 0.36, w * 0.30, Math.PI, TAU);
+    x.lineWidth = 6; x.strokeStyle = '#475569'; x.stroke();
+    x.beginPath();
+    x.moveTo(w * 0.14, h * 0.36); x.lineTo(w * 0.76, h * 0.36);
+    x.lineTo(w * 0.68, h * 0.94); x.lineTo(w * 0.22, h * 0.94);
+    x.closePath();
+    sh(x, '#0ea5e9', LW2);
+    x.beginPath(); x.ellipse(w * 0.45, h * 0.36, w * 0.31, h * 0.09, 0, 0, TAU); sh(x, '#bae6fd', 4);
+    // Steel pouring mug & frost stars
+    rr(x, w * 0.68, h * 0.62, w * 0.24, h * 0.32, 6); sh(x, '#e2e8f0', 4, '#334155');
+    x.strokeStyle = '#e0f2fe'; x.lineWidth = 4; x.lineCap = 'round';
+    for (const [sx, sy] of [[0.14, 0.20], [0.84, 0.24], [0.50, 0.14]]) {
+      x.beginPath(); x.moveTo(w * sx - 9, h * sy); x.lineTo(w * sx + 9, h * sy);
+      x.moveTo(w * sx, h * sy - 9); x.lineTo(w * sx, h * sy + 9); x.stroke();
+    }
+  });
+}
+
+export function foldingChairProp(wm = 0.048) {
+  const hm = wm * 1.10;
+  return cut(wm, hm, (x, w, h) => {
+    // Crossed folding legs
+    x.lineCap = 'round';
+    for (const [x1, y1, x2, y2] of [[0.20, 0.94, 0.78, 0.56], [0.78, 0.94, 0.20, 0.56], [0.22, 0.56, 0.22, 0.14], [0.76, 0.56, 0.76, 0.14]]) {
+      x.beginPath(); x.moveTo(w * x1, h * y1); x.lineTo(w * x2, h * y2);
+      x.lineWidth = 11; x.strokeStyle = INK; x.stroke();
+      x.lineWidth = 6; x.strokeStyle = '#94a3b8'; x.stroke();
+    }
+    // Navy canvas backrest & seat + draped warm scarf
+    rr(x, w * 0.18, h * 0.16, w * 0.62, h * 0.24, 8); sh(x, '#2563eb', 5);
+    rr(x, w * 0.16, h * 0.52, w * 0.66, h * 0.11, 6); sh(x, '#1d4ed8', 5);
+    x.beginPath();
+    x.moveTo(w * 0.44, h * 0.14); x.quadraticCurveTo(w * 0.68, h * 0.22, w * 0.62, h * 0.50);
+    x.lineTo(w * 0.48, h * 0.52); x.quadraticCurveTo(w * 0.52, h * 0.28, w * 0.36, h * 0.16); x.closePath();
+    sh(x, '#f59e0b', 4);
+  });
+}
+
+export function rooftopWallProp(wm = 0.37, hm = 0.090) {
+  return cut(wm, hm, (x, w, h) => {
+    // Distant silhouetted Aurangabad rooftops & water tank under moonlight
+    x.fillStyle = '#1e1b4b';
+    x.beginPath();
+    x.moveTo(10, h); x.lineTo(10, h * 0.42); x.lineTo(w * 0.14, h * 0.42); x.lineTo(w * 0.14, h * 0.28);
+    x.lineTo(w * 0.28, h * 0.28); x.lineTo(w * 0.28, h * 0.52); x.lineTo(w * 0.72, h * 0.52);
+    x.lineTo(w * 0.72, h * 0.30); x.lineTo(w * 0.88, h * 0.30); x.lineTo(w * 0.88, h * 0.45);
+    x.lineTo(w - 10, h * 0.45); x.lineTo(w - 10, h); x.closePath();
+    sh(x, '#1e293b', 4, '#0f172a');
+    // Warm brick rooftop parapet rail across front
+    rr(x, 8, h * 0.62, w - 16, h * 0.36, 6); sh(x, '#7c2d12', LW2);
+    rr(x, 4, h * 0.54, w - 8, h * 0.12, 5); sh(x, '#b45309', 4);
+    for (let i = 1; i < 14; i++) {
+      const lx = lerp(24, w - 24, i / 14);
+      x.beginPath(); x.arc(lx, h * 0.68, 8, 0, TAU);
+      sh(x, i % 3 === 0 ? '#fde047' : (i % 2 ? '#fb7185' : '#38bdf8'), 3);
+    }
+  });
+}
+
+export function ghatHorizonProp(wm = 0.38, hm = 0.095) {
+  return cut(wm, hm, (x, w, h) => {
+    // Misty Aurangabad Ghat skyline & temple spires silhouette behind which the golden sun rises
+    x.beginPath();
+    x.moveTo(8, h); x.lineTo(8, h * 0.62);
+    x.lineTo(w * 0.18, h * 0.62); x.lineTo(w * 0.24, h * 0.26); x.lineTo(w * 0.30, h * 0.62);
+    x.lineTo(w * 0.70, h * 0.62); x.lineTo(w * 0.76, h * 0.22); x.lineTo(w * 0.82, h * 0.62);
+    x.lineTo(w - 8, h * 0.62); x.lineTo(w - 8, h); x.closePath();
+    sh(x, '#334155', LW2, '#0f172a');
+    // Stepped sunlit ghat masonry wall
+    rr(x, 8, h * 0.70, w - 16, h * 0.28, 6); sh(x, '#475569', 4);
+    for (let i = 1; i < 12; i++) {
+      const dx = lerp(34, w - 34, i / 12);
+      x.beginPath(); x.ellipse(dx, h * 0.68, 10, 5, 0, 0, TAU); sh(x, '#b45309', 2);
+      x.beginPath(); x.arc(dx, h * 0.60, 5, 0, TAU); sh(x, '#fde047', 2);
+    }
+  });
+}
+
+export function rocketConeProp(wm = 0.042) {
+  const hm = wm * 1.25;
+  return cut(wm, hm, (x, w, h) => {
+    x.beginPath(); x.moveTo(w * 0.45, h * 0.16); x.lineTo(w * 0.76, h * 0.94); x.lineTo(w * 0.14, h * 0.94); x.closePath();
+    sh(x, '#ef4444', LW2);
+    x.beginPath(); x.moveTo(w * 0.45, h * 0.16); x.lineTo(w * 0.62, h * 0.56); x.lineTo(w * 0.28, h * 0.56); x.closePath();
+    sh(x, '#facc15', 4);
+    rr(x, w * 0.66, h * 0.64, w * 0.28, h * 0.30, 5); sh(x, '#7c3aed', 4, '#fde047');
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI + (i / 6) * Math.PI;
+      x.beginPath(); x.moveTo(w * 0.45, h * 0.14);
+      x.lineTo(w * 0.45 + Math.cos(a) * 34, h * 0.14 + Math.sin(a) * 34);
+      x.lineWidth = 5; x.strokeStyle = i % 2 ? '#fde047' : '#fb7185'; x.lineCap = 'round'; x.stroke();
+    }
+  });
 }
