@@ -17,6 +17,30 @@ import { startHum, updateHum, updateSfx, unlockSfx } from './sfx.js';
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
+const bootCover = document.getElementById('boot-cover');
+const bootStart = document.getElementById('boot-start');
+let studioIntro = null;
+let introT = 0;
+let introDone = false;
+let appAssetsReady = false;
+let introRequested = false;
+
+function launchExperience() {
+  if (!appAssetsReady || !introRequested || studioIntro) return;
+  studioIntro = createStudioIntro(document.body);
+  studioIntro.update(0);
+  startHum();
+  bootCover?.classList.add('leaving');
+  window.setTimeout(() => bootCover?.remove(), 420);
+}
+
+bootStart?.addEventListener('click', () => {
+  introRequested = true;
+  unlockSfx();
+  bootStart.disabled = true;
+  bootStart.textContent = appAssetsReady ? 'Starting…' : 'Preparing your story…';
+  launchExperience();
+});
 
 let viewW = stageEl.clientWidth || window.innerWidth;
 let viewH = stageEl.clientHeight || window.innerHeight;
@@ -583,24 +607,12 @@ function renderScene(t, idle = 0, flyU = 1) {
   HUD.drawEnd(OX, t, viewW, viewH);
 }
 
-// ---------- Scroll Controller & Gentle Humming Bed ----------
-const startAmbientHum = () => {
-  unlockSfx();
-  startHum();
-};
-startAmbientHum();
-for (const evt of ['pointerdown', 'click', 'keydown', 'wheel', 'touchstart', 'scroll']) {
-  window.addEventListener(evt, startAmbientHum, { passive: true });
-}
-
+// ---------- Scroll Controller ----------
 const progressBar = document.getElementById('progress-bar');
 const scrollCue = document.getElementById('scroll-cue');
-const studioIntro = createStudioIntro(document.body);
 
 let targetT = 0;
 let curT = 0;
-let introT = 0;
-let introDone = false;
 
 const updateScrollCue = () => {
   if (!scrollCue) return;
@@ -608,7 +620,7 @@ const updateScrollCue = () => {
 };
 
 if (window.scrollY > 0) window.scrollTo(0, 0);
-studioIntro.update(0);
+studioIntro?.update(0);
 updateScrollCue();
 
 const blockIntroScroll = e => {
@@ -642,9 +654,15 @@ window.addEventListener('resize', syncTarget, { passive: true });
 syncTarget();
 
 window.setIntroTime = sec => {
+  if (!studioIntro) {
+    introRequested = true;
+    appAssetsReady = true;
+    studioIntro = createStudioIntro(document.body);
+    bootCover?.remove();
+  }
   introDone = sec >= INTRO_END;
   introT = clamp(sec, 0, INTRO_END);
-  studioIntro.update(introT);
+  studioIntro?.update(introT);
   const flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
   targetT = curT = 0;
   updateScrollCue();
@@ -652,9 +670,15 @@ window.setIntroTime = sec => {
 };
 
 window.scrollToTime = t => {
+  if (!studioIntro) {
+    introRequested = true;
+    unlockSfx();
+    appAssetsReady = true;
+    launchExperience();
+  }
   introDone = true;
   introT = INTRO_END;
-  studioIntro.update(99, 0);
+  studioIntro?.update(99, 0);
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   window.scrollTo(0, (clamp(t, 0, DUR) / DUR) * maxS);
   targetT = curT = clamp(t, 0, DUR);
@@ -663,6 +687,8 @@ window.scrollToTime = t => {
   renderScene(curT, 0, 1);
 };
 window.READY = true;
+appAssetsReady = true;
+launchExperience();
 
 let tPrev = performance.now();
 function tick(now) {
@@ -679,7 +705,7 @@ function tick(now) {
   }
 
   let flyU = 1;
-  if (!introDone) {
+  if (!introDone && studioIntro) {
     introT += dt;
     studioIntro.update(introT);
     flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
@@ -691,10 +717,8 @@ function tick(now) {
   updateScrollCue();
 
   renderScene(curT, now * 0.001, flyU);
-  if (introDone) {
-    updateHum(curT);
-    updateSfx(curT);
-  }
+  updateHum(introDone ? curT : 0);
+  if (introDone) updateSfx(curT);
   requestAnimationFrame(tick);
 }
 renderScene(0, 0, 0);
