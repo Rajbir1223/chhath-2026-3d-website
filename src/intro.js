@@ -24,9 +24,8 @@ const GLYPHS = {
   D: { w: 29, d: 'M 4.5 2.8 H 13.5 A 14.8 14.8 0 0 1 13.5 33.2 H 4.5 Z' },
 };
 
-function glyphRowHtml(text, startDelay, stagger, strokeW, color, extraCls = '') {
+function glyphRowHtml(text, strokeW, color, extraCls = '') {
   let html = '';
-  let idx = 0;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (ch === ' ') {
@@ -35,13 +34,11 @@ function glyphRowHtml(text, startDelay, stagger, strokeW, color, extraCls = '') 
     }
     const g = GLYPHS[ch];
     if (!g) continue;
-    const delay = (startDelay + idx * stagger).toFixed(3);
     const mask = i === 0 && g.notch ? ' mask="url(#dneg-slice)"' : '';
     const maskDef = i === 0 && g.notch
       ? '<defs><mask id="dneg-slice"><rect x="-10" y="-10" width="60" height="60" fill="#fff"/><polygon points="-4,18 22,-4 25.5,-0.5 -0.5,21.5" fill="#000"/></mask></defs>'
       : '';
-    html += `<span class="intro-glyph ${extraCls}" style="--d:${delay}s"><svg viewBox="-3 -2 ${g.w + 6} 40" aria-hidden="true">${maskDef}<path d="${g.d}" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-linecap="butt" stroke-linejoin="miter"${mask}/></svg></span>`;
-    idx++;
+    html += `<span class="intro-glyph ${extraCls}"><svg viewBox="-3 -2 ${g.w + 6} 40" aria-hidden="true">${maskDef}<path d="${g.d}" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-linecap="butt" stroke-linejoin="miter"${mask}/></svg></span>`;
   }
   return html;
 }
@@ -53,9 +50,9 @@ export function createStudioIntro(rootEl) {
   el.innerHTML = `
     <div class="studio-mark">
       <div class="studio-mark-inner">
-        <div class="studio-row studio-row1">${glyphRowHtml('CHHATH 2026', 0.22, 0.22, 5.4, '#ecebe6')}</div>
+        <div class="studio-row studio-row1">${glyphRowHtml('CHHATH 2026', 5.4, '#ecebe6')}</div>
         <div class="intro-rule"></div>
-        <div class="studio-row studio-row2">${glyphRowHtml('REIMAGINED', 2.45, 0.14, 5.0, '#c0bfb8', 'intro-sub')}</div>
+        <div class="studio-row studio-row2">${glyphRowHtml('REIMAGINED', 5.0, '#c0bfb8', 'intro-sub')}</div>
       </div>
       <div class="studio-sheen-wrap"><div class="studio-sheen"></div></div>
     </div>
