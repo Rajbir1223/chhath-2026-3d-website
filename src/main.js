@@ -13,7 +13,7 @@ import { DUR, OPEN, CLOSE, TURNS, POST_CREDITS_AT } from './story.js';
 import * as HUD from './hud.js';
 import { createStudioIntro } from './intro.js';
 import { buildRoom } from './room.js';
-import { startHum, updateHum, updateSfx } from './sfx.js';
+import { startHum, updateHum, updateSfx, unlockSfx } from './sfx.js';
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
@@ -584,9 +584,12 @@ function renderScene(t, idle = 0, flyU = 1) {
 }
 
 // ---------- Scroll Controller & Gentle Humming Bed ----------
-const startAmbientHum = () => startHum();
+const startAmbientHum = () => {
+  unlockSfx();
+  startHum();
+};
 startAmbientHum();
-for (const evt of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) {
+for (const evt of ['pointerdown', 'click', 'keydown', 'wheel', 'touchstart', 'scroll']) {
   window.addEventListener(evt, startAmbientHum, { passive: true });
 }
 

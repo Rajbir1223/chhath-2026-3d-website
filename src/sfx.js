@@ -134,10 +134,10 @@ function playPaper(dur = 0.28, freq = 1400, vol = 0.12) {
 function playTrainWhistle() {
   const c = ensureCtx(); if (!c) return;
   const now = c.currentTime;
-  for (const [start, len] of [[0, 0.34], [0.42, 0.52]]) {
+  for (const [start, len] of [[0, 0.34], [0.42, 0.54]]) {
     const g = c.createGain();
     g.gain.setValueAtTime(0.001, now + start);
-    g.gain.exponentialRampToValueAtTime(0.06, now + start + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.065, now + start + 0.06);
     g.gain.exponentialRampToValueAtTime(0.001, now + start + len);
     g.connect(c.destination);
     for (const freq of [440, 554.37, 659.25]) {
@@ -150,38 +150,99 @@ function playTrainWhistle() {
   }
 }
 
-function playAlarmBell() {
+function playTrainChug() {
   const c = ensureCtx(); if (!c) return;
   const now = c.currentTime;
   for (let i = 0; i < 6; i++) {
-    const t = now + i * 0.075;
+    const t = now + i * 0.19;
+    const src = c.createBufferSource();
+    src.buffer = noiseBuffer(c, 0.12);
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.setValueAtTime(620, t);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.06, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    src.connect(f).connect(g).connect(c.destination);
+    src.start(t); src.stop(t + 0.12);
+  }
+}
+
+function playAlarmBell() {
+  const c = ensureCtx(); if (!c) return;
+  const now = c.currentTime;
+  for (let i = 0; i < 8; i++) {
+    const t = now + i * 0.068;
     const o = c.createOscillator();
     o.type = 'sine'; o.frequency.setValueAtTime(i % 2 ? 1980 : 2240, t);
     const g = c.createGain();
     g.gain.setValueAtTime(0.055, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     o.connect(g).connect(c.destination);
-    o.start(t); o.stop(t + 0.07);
+    o.start(t); o.stop(t + 0.065);
   }
+}
+
+function playThunderRumble() {
+  const c = ensureCtx(); if (!c) return;
+  const now = c.currentTime;
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer(c, 0.85);
+  const f = c.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.setValueAtTime(190, now);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.11, now + 0.12);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+  src.connect(f).connect(g).connect(c.destination);
+  src.start(now); src.stop(now + 0.85);
+}
+
+function playGuitarStrum(freqs = [196, 246.94, 293.66, 392, 493.88], gap = 0.032, vol = 0.045) {
+  const c = ensureCtx(); if (!c) return;
+  const now = c.currentTime;
+  freqs.forEach((freq, i) => {
+    const t = now + i * gap;
+    const o = c.createOscillator();
+    o.type = 'triangle'; o.frequency.setValueAtTime(freq, t);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    o.connect(g).connect(c.destination);
+    o.start(t); o.stop(t + 0.66);
+  });
 }
 
 function playSplash() {
   const c = ensureCtx(); if (!c) return;
   const now = c.currentTime;
   const src = c.createBufferSource();
-  src.buffer = noiseBuffer(c, 0.65);
+  src.buffer = noiseBuffer(c, 0.68);
   const f = c.createBiquadFilter();
   f.type = 'bandpass';
-  f.frequency.setValueAtTime(950, now);
-  f.frequency.exponentialRampToValueAtTime(2600, now + 0.18);
-  f.frequency.exponentialRampToValueAtTime(650, now + 0.60);
-  f.Q.value = 0.9;
+  f.frequency.setValueAtTime(900, now);
+  f.frequency.exponentialRampToValueAtTime(2800, now + 0.16);
+  f.frequency.exponentialRampToValueAtTime(620, now + 0.62);
+  f.Q.value = 0.85;
   const g = c.createGain();
   g.gain.setValueAtTime(0.001, now);
-  g.gain.exponentialRampToValueAtTime(0.16, now + 0.05);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+  g.gain.exponentialRampToValueAtTime(0.17, now + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
   src.connect(f).connect(g).connect(c.destination);
-  src.start(now); src.stop(now + 0.65);
+  src.start(now); src.stop(now + 0.68);
+  for (let i = 0; i < 4; i++) {
+    const t = now + 0.12 + i * 0.095;
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(920 + i * 240, t);
+    o.frequency.exponentialRampToValueAtTime(1650 + i * 280, t + 0.06);
+    const dg = c.createGain();
+    dg.gain.setValueAtTime(0.032, t);
+    dg.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+    o.connect(dg).connect(c.destination);
+    o.start(t); o.stop(t + 0.07);
+  }
 }
 
 function playFirework() {
@@ -227,34 +288,57 @@ function playWarmChime() {
   }
 }
 
+function playSurprise() {
+  const c = ensureCtx(); if (!c) return;
+  const now = c.currentTime;
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+  notes.forEach((freq, i) => {
+    const t = now + i * 0.075;
+    const o = c.createOscillator();
+    o.type = 'triangle'; o.frequency.setValueAtTime(freq, t);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.085, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+    o.connect(g).connect(c.destination);
+    o.start(t); o.stop(t + 0.64);
+  });
+}
+
 function playBookClose() {
   const c = ensureCtx(); if (!c) return;
   const now = c.currentTime;
   const o = c.createOscillator();
-  o.type = 'sine'; o.frequency.setValueAtTime(110, now); o.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+  o.type = 'sine'; o.frequency.setValueAtTime(112, now); o.frequency.exponentialRampToValueAtTime(46, now + 0.15);
   const g = c.createGain();
-  g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  g.gain.setValueAtTime(0.15, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
   o.connect(g).connect(c.destination);
-  o.start(now); o.stop(now + 0.17);
+  o.start(now); o.stop(now + 0.18);
+  playPaper(0.14, 700, 0.06);
 }
 
 const CUES = [
-  ['open', 0.90, () => playPaper(0.35, 1100, 0.11)],
+  ['open', 0.90, () => playPaper(0.36, 1100, 0.11)],
   ['train', 2.65, playTrainWhistle],
+  ['chug', 3.45, playTrainChug],
   ['morning-chime', 5.65, playWarmChime],
   ['turn0', 7.25, () => playPaper(0.26, 1500, 0.12)],
   ['alarm', 8.65, playAlarmBell],
+  ['thunder', 9.25, playThunderRumble],
+  ['concert', 12.60, () => playGuitarStrum([220, 277.18, 329.63, 440, 554.37], 0.036, 0.045)],
+  ['rescue', 15.20, () => playGuitarStrum([587.33, 739.99, 880], 0.045, 0.055)],
   ['turn1', 18.40, () => playPaper(0.26, 1500, 0.12)],
-  ['splash', 22.80, playSplash],
   ['ritual-chime', 20.05, playWarmChime],
+  ['splash', 22.80, playSplash],
   ['turn2', 25.75, () => playPaper(0.26, 1500, 0.12)],
   ['fw1', 28.75, playFirework],
   ['fw2', 29.15, playFirework],
   ['fw3', 29.55, playFirework],
   ['sunrise-chime', 31.05, playWarmChime],
   ['turn3', 33.25, () => playPaper(0.26, 1500, 0.12)],
+  ['thanks-chime', 34.45, () => playGuitarStrum([329.63, 440, 523.25, 659.25], 0.08, 0.04)],
   ['finale-rise', 40.12, playSuspense],
-  ['finale-chime', 40.65, playWarmChime],
+  ['finale-surprise', 40.65, () => { playWarmChime(); playSurprise(); }],
   ['close', 44.35, playBookClose],
 ];
 
