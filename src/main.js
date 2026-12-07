@@ -14,7 +14,6 @@ import { DUR, OPEN, CLOSE, TURNS, POST_CREDITS_AT } from './story.js';
 import * as HUD from './hud.js';
 import { createStudioIntro } from './intro.js';
 import { buildRoom } from './room.js';
-import { preloadSfx, authorizeSfx, pauseSfx, resetSfxCursor, updateSfx, playCardClick } from './sfx.js';
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
@@ -254,8 +253,6 @@ function showGalleryItem(index) {
 function openGallery(selected) {
   galleryItems = PHOTO_CARDS.filter(r => r.spread === activeSpread && r.g.visible && r.photo?.image);
   if (!galleryItems.length) return;
-  authorizeSfx();
-  playCardClick();
   galleryIndex = Math.max(0, galleryItems.indexOf(selected));
   viewerThumbs.replaceChildren(...galleryItems.map((r, i) => {
     const button = document.createElement('button');
@@ -830,8 +827,6 @@ let scrollLockActive = false;
 let cueWasVisible = null;
 let lastProgressScale = -1;
 let lastActiveAt = performance.now();
-let lastUserScrollAt = -9999;
-let ignoreProgrammaticScroll = false;
 const markActive = () => { lastActiveAt = performance.now(); };
 
 const updateScrollCue = () => {
@@ -881,11 +876,6 @@ setScrollLock(!introDone);
 
 const syncTarget = () => {
   markActive();
-  if (ignoreProgrammaticScroll) {
-    ignoreProgrammaticScroll = false;
-  } else {
-    lastUserScrollAt = performance.now();
-  }
   curScrollY = window.scrollY || 0;
   if (!introDone) {
     if (curScrollY !== 0) { window.scrollTo(0, 0); curScrollY = 0; }
@@ -902,14 +892,8 @@ const syncTarget = () => {
 };
 
 window.addEventListener('scroll', syncTarget, { passive: true });
-window.addEventListener('touchstart', () => { markActive(); authorizeSfx(); }, { passive: true });
-window.addEventListener('touchmove', () => { markActive(); lastUserScrollAt = performance.now(); authorizeSfx(); }, { passive: true });
-window.addEventListener('pointerdown', () => { markActive(); authorizeSfx(); }, { passive: true });
-window.addEventListener('mousedown', () => { authorizeSfx(); }, { passive: true });
-window.addEventListener('wheel', () => { markActive(); lastUserScrollAt = performance.now(); authorizeSfx(); }, { passive: true });
-window.addEventListener('keydown', () => { lastUserScrollAt = performance.now(); authorizeSfx(); }, { passive: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseSfx(); });
-window.addEventListener('pagehide', pauseSfx);
+window.addEventListener('touchstart', markActive, { passive: true });
+window.addEventListener('wheel', markActive, { passive: true });
 window.addEventListener('resize', syncTarget, { passive: true });
 syncTarget();
 
@@ -932,21 +916,14 @@ window.scrollToTime = t => {
   studioIntro.update(99, 0);
   const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   curScrollY = (clamp(t, 0, DUR) / DUR) * maxS;
-  ignoreProgrammaticScroll = true;
   window.scrollTo(0, curScrollY);
   targetT = curT = clamp(t, 0, DUR);
-  lastUserScrollAt = -9999;
-  resetSfxCursor(curT);
-  setTimeout(() => { ignoreProgrammaticScroll = false; }, 0);
   markActive();
   setProgress(targetT / DUR);
   updateScrollCue();
   renderScene(curT, 0, 1);
 };
 async function warmupSceneGPUAsync() {
-  // Bake all PCM sound effect buffers upfront during intro so zero audio synthesis runs mid-scroll
-  await preloadSfx(yieldFrame);
-
   // Yield-spaced PMREM bake first so HDR prefiltering never stalls one monolithic frame
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
@@ -1084,7 +1061,6 @@ function tick(now) {
     }
   }
   updateScrollCue();
-  updateSfx(curT, introDone && moving && (now - lastUserScrollAt < 2200));
 
   // While #studio-intro is 100% opaque (introT < 3.50), skip redrawing the hidden 3D scene behind it so logo motion stays 60fps
   const introOpaque = !introDone && introT < 3.50;
