@@ -34,16 +34,11 @@ studioIntro.update(0);
 
 const yieldFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
-// Smooth 60fps wordmark intro loop running continuously while background assets build incrementally
+// Intro animations run 100% on the CSS GPU compositor thread; wall timer syncs handoff after assets finish
 const preIntroStartWall = performance.now();
-let preIntroRaf = 0;
-function preIntroTick() {
-  if (appAssetsReady || introDone) return;
-  introT = Math.min(5.05, Math.max(0, (performance.now() - preIntroStartWall) / 1000));
-  studioIntro.update(introT);
-  preIntroRaf = requestAnimationFrame(preIntroTick);
+function getElapsedIntroSec() {
+  return Math.max(0, (performance.now() - preIntroStartWall) / 1000);
 }
-preIntroRaf = requestAnimationFrame(preIntroTick);
 
 const getWebglDpr = () => Math.min(isMobileDevice ? 1.15 : 1.5, window.devicePixelRatio || 1);
 const getHudDpr = () => Math.min(1.5, window.devicePixelRatio || 1);
@@ -901,7 +896,7 @@ window.setIntroTime = sec => {
   introDone = sec >= INTRO_END;
   setScrollLock(!introDone);
   introT = clamp(sec, 0, INTRO_END);
-  studioIntro.update(introT);
+  studioIntro.update(introT, null, { seekCss: true });
   const flyU = clamp((introT - INTRO_FLY_START) / (INTRO_END - INTRO_FLY_START), 0, 1);
   targetT = curT = 0;
   markActive();
@@ -1028,7 +1023,8 @@ await warmupSceneGPUAsync();
 
 window.READY = true;
 appAssetsReady = true;
-cancelAnimationFrame(preIntroRaf);
+introT = Math.min(5.15, getElapsedIntroSec());
+studioIntro.update(introT);
 
 let tPrev = null;
 let lastRenderAt = 0;

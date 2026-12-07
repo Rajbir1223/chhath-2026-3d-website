@@ -141,17 +141,117 @@ body.mobile-lite #viewport::after {
 }
 
 #studio-intro .studio-mark {
+  position: relative;
   width: min(88vw, 760px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.2vw, 22px);
+  will-change: transform, opacity;
+  animation: intro-drift 6.1s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+#studio-intro .studio-mark-inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.2vw, 22px);
+  will-change: transform, opacity;
+  animation: intro-words-out 0.95s cubic-bezier(0.4, 0, 0.2, 1) 5.10s both;
+}
+
+#studio-intro .studio-row {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
 }
 
-#studio-intro svg {
-  width: 100%;
-  height: auto;
+#studio-intro .studio-row1 {
+  gap: clamp(6px, 1.5vw, 17px);
+}
+
+#studio-intro .studio-row2 {
+  gap: clamp(5px, 1.15vw, 13px);
+}
+
+#studio-intro .intro-glyph {
+  display: inline-flex;
+  height: clamp(22px, 4.4vw, 44px);
+  will-change: transform, opacity;
+  animation: intro-glyph-in 1.55s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both;
+}
+
+#studio-intro .intro-glyph.intro-sub {
+  height: clamp(11px, 2.0vw, 19px);
+  animation: intro-glyph-in 1.35s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both;
+}
+
+#studio-intro .intro-glyph svg {
+  height: 100%;
+  width: auto;
+  display: block;
   overflow: visible;
-  filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.14));
+}
+
+#studio-intro .intro-space {
+  width: clamp(8px, 2.1vw, 24px);
+}
+
+#studio-intro .intro-rule {
+  width: clamp(130px, 34vw, 310px);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(232, 231, 227, 0), rgba(232, 231, 227, 0.52) 50%, rgba(232, 231, 227, 0));
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: intro-rule-in 2.15s cubic-bezier(0.22, 1, 0.36, 1) 1.65s both;
+}
+
+#studio-intro .studio-sheen-wrap {
+  position: absolute;
+  inset: -45% -25%;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 52% 48% at 50% 50%, #000 18%, transparent 72%);
+  mask-image: radial-gradient(ellipse 52% 48% at 50% 50%, #000 18%, transparent 72%);
+}
+
+#studio-intro .studio-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(106deg, rgba(255, 255, 255, 0) 40%, rgba(255, 252, 240, 0.05) 48%, rgba(255, 255, 255, 0.13) 50%, rgba(254, 243, 199, 0.05) 52%, rgba(255, 255, 255, 0) 60%);
+  will-change: transform, opacity;
+  animation: intro-sheen-sweep 4.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.95s both;
+}
+
+@keyframes intro-drift {
+  from { transform: scale(0.945); }
+  to { transform: scale(1.012); }
+}
+
+@keyframes intro-glyph-in {
+  0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.90); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes intro-rule-in {
+  0% { opacity: 0; transform: scaleX(0); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes intro-sheen-sweep {
+  0% { opacity: 0; transform: translate3d(-85%, 0, 0); }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(85%, 0, 0); }
+}
+
+@keyframes intro-words-out {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.018); }
 }
 
 #scroll-cue {
