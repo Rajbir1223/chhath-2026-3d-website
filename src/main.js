@@ -39,7 +39,7 @@ const preIntroStartWall = performance.now();
 let preIntroRaf = 0;
 function preIntroTick() {
   if (appAssetsReady || introDone) return;
-  introT = Math.min(3.45, Math.max(0, (performance.now() - preIntroStartWall) / 1000));
+  introT = Math.min(5.05, Math.max(0, (performance.now() - preIntroStartWall) / 1000));
   studioIntro.update(introT);
   preIntroRaf = requestAnimationFrame(preIntroTick);
 }
@@ -504,8 +504,8 @@ function responsiveCam(px, py, pz, tx, ty, tz, fov, t) {
 
 const smoother = x => { const c = clamp(x, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
 
-const INTRO_FLY_START = 3.55;
-const INTRO_END = 12.60;
+const INTRO_FLY_START = 5.20;
+const INTRO_END = 14.25;
 
 const _introPosPts = [new THREE.Vector3(0.10, 0.44, 4.52), new THREE.Vector3(0.05, 0.41, 2.65), new THREE.Vector3(), new THREE.Vector3()];
 const _introTgtPts = [new THREE.Vector3(0.0, 0.04, 0.16), new THREE.Vector3(0.0, 0.05, 0.16), new THREE.Vector3(), new THREE.Vector3()];
@@ -1062,8 +1062,8 @@ function tick(now) {
   }
   updateScrollCue();
 
-  // While #studio-intro is 100% opaque (introT < 3.50), skip redrawing the hidden 3D scene behind it so logo motion stays 60fps
-  const introOpaque = !introDone && introT < 3.50;
+  // While #studio-intro is 100% opaque (introT < 5.15), skip redrawing the hidden 3D scene behind it so logo reveal stays 60fps
+  const introOpaque = !introDone && introT < 5.15;
   // On mobile, throttle idle background dust sway after 400ms of stillness (~20fps) to prevent thermal throttling; stay full 60fps on touch/scroll/intro
   const idleSettled = isMobileDevice && introDone && !moving && (now - lastActiveAt > 400);
   if (!introOpaque && (!idleSettled || now - lastRenderAt >= 48)) {

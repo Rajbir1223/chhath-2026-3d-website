@@ -1,4 +1,4 @@
-// VFX Studio Opening Title ("CHHATH 2026 / REIMAGINED") modeled on clean circular-geometric studio cards
+// VFX Studio 6-Second Progressive Reveal Opening Title ("CHHATH 2026 / REIMAGINED")
 import { clamp } from './lib.js';
 
 const smoother = x => {
@@ -38,14 +38,14 @@ function layoutWord(text, spacing, spaceW) {
   return { items, width: Math.max(1, x - spacing) };
 }
 
-function buildLineGroup(items, totalW, cy, scale, strokeW, color, shimmerId) {
+function buildLineGroup(items, totalW, cy, scale, strokeW, color, shimmerId, cls) {
   const startX = 450 - (totalW * scale) * 0.5;
   let paths = '';
   for (const it of items) {
     const useMask = it.first && it.g.notch ? ' mask="url(#dneg-slice)"' : '';
-    paths += `<path d="${it.g.d}" transform="translate(${it.x},0)" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-linecap="butt" stroke-linejoin="miter"${useMask}/>`;
+    paths += `<path class="${cls}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${it.g.d}" transform="translate(${it.x},0)" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-linecap="butt" stroke-linejoin="miter"${useMask}/>`;
     if (shimmerId) {
-      paths += `<path d="${it.g.d}" transform="translate(${it.x},0)" fill="none" stroke="url(#${shimmerId})" stroke-width="${strokeW}" stroke-linecap="butt" stroke-linejoin="miter"${useMask}/>`;
+      paths += `<path class="${cls}-sheen" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${it.g.d}" transform="translate(${it.x},0)" fill="none" stroke="url(#${shimmerId})" stroke-width="${strokeW}" stroke-linecap="butt" stroke-linejoin="miter"${useMask}/>`;
     }
   }
   return `<g transform="translate(${startX.toFixed(2)},${cy}) scale(${scale})">${paths}</g>`;
@@ -59,7 +59,7 @@ export function createStudioIntro(rootEl) {
   el.id = 'studio-intro';
   el.innerHTML = `
     <div class="studio-mark">
-      <svg viewBox="0 0 900 140" aria-label="Chhath 2026 Reimagined">
+      <svg viewBox="0 0 900 145" aria-label="Chhath 2026 Reimagined">
         <defs>
           <mask id="dneg-slice">
             <rect x="-10" y="-10" width="60" height="60" fill="#ffffff"/>
@@ -67,17 +67,18 @@ export function createStudioIntro(rootEl) {
           </mask>
           <linearGradient id="studio-sheen" x1="0%" y1="0%" x2="100%" y2="0%" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
-            <stop offset="42%" stop-color="#fffbeb" stop-opacity="0"/>
-            <stop offset="50%" stop-color="#ffffff" stop-opacity="0.72"/>
-            <stop offset="58%" stop-color="#fef3c7" stop-opacity="0"/>
+            <stop offset="38%" stop-color="#fffbeb" stop-opacity="0"/>
+            <stop offset="50%" stop-color="#ffffff" stop-opacity="0.86"/>
+            <stop offset="62%" stop-color="#fef3c7" stop-opacity="0"/>
             <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
           </linearGradient>
         </defs>
-        <g id="intro-row1" opacity="0">
-          ${buildLineGroup(row1.items, row1.width, 18, 1.32, 5.8, '#e8e7e3', 'studio-sheen')}
+        <g id="intro-row1">
+          ${buildLineGroup(row1.items, row1.width, 18, 1.32, 5.8, '#e8e7e3', 'studio-sheen', 'ir1')}
         </g>
-        <g id="intro-row2" opacity="0">
-          ${buildLineGroup(row2.items, row2.width, 92, 0.58, 5.2, '#b9b8b2', null)}
+        <line id="intro-rule" x1="280" y1="77" x2="620" y2="77" stroke="rgba(232,231,227,0.34)" stroke-width="1.2" opacity="0"/>
+        <g id="intro-row2">
+          ${buildLineGroup(row2.items, row2.width, 94, 0.58, 5.2, '#b9b8b2', null, 'ir2')}
         </g>
       </svg>
     </div>
@@ -86,6 +87,10 @@ export function createStudioIntro(rootEl) {
 
   const r1 = el.querySelector('#intro-row1');
   const r2 = el.querySelector('#intro-row2');
+  const rule = el.querySelector('#intro-rule');
+  const r1Paths = [...el.querySelectorAll('.ir1')];
+  const r1Sheens = [...el.querySelectorAll('.ir1-sheen')];
+  const r2Paths = [...el.querySelectorAll('.ir2')];
   const sheen = el.querySelector('#studio-sheen');
 
   return {
@@ -101,34 +106,57 @@ export function createStudioIntro(rootEl) {
         return;
       }
 
-      if (tIntro >= 5.05) {
+      if (tIntro >= 6.45) {
         el.style.display = 'none';
         return;
       }
       el.style.display = 'flex';
 
-      const bgAlpha = 1 - smoother((tIntro - 3.65) / 1.30);
+      const bgAlpha = 1 - smoother((tIntro - 5.25) / 1.15);
       el.style.opacity = bgAlpha.toFixed(4);
 
-      const in1 = smoother((tIntro + 0.25) / 1.45);
-      const outWords = 1 - smoother((tIntro - 3.45) / 1.00);
-      const op1 = in1 * outWords;
-      const sc1 = 0.94 + in1 * 0.06;
-      r1.style.opacity = op1.toFixed(4);
+      const outWords = 1 - smoother((tIntro - 5.05) / 0.95);
+
+      // Progressive staggered silver stroke reveal across 0.25s .. 3.70s ("CHHATH 2026")
+      const n1 = r1Paths.length;
+      for (let i = 0; i < n1; i++) {
+        const start = 0.20 + (i / Math.max(1, n1 - 1)) * 1.95;
+        const p = smoother((tIntro - start) / 1.60);
+        const off = ((1 - p) * 100).toFixed(2);
+        const op = Math.min(1, p * 1.35).toFixed(3);
+        r1Paths[i].setAttribute('stroke-dashoffset', off);
+        r1Paths[i].style.opacity = op;
+        r1Sheens[i].setAttribute('stroke-dashoffset', off);
+        r1Sheens[i].style.opacity = op;
+      }
+      const sc1 = 0.935 + smoother(tIntro / 4.8) * 0.065;
+      r1.style.opacity = outWords.toFixed(4);
       r1.style.transformOrigin = '450px 42px';
       r1.style.transform = `scale(${sc1.toFixed(4)})`;
 
-      const in2 = smoother((tIntro - 0.55) / 1.35);
-      const op2 = in2 * outWords;
-      const sc2 = 0.96 + in2 * 0.04;
-      r2.style.opacity = op2.toFixed(4);
-      r2.style.transformOrigin = '450px 104px';
+      // Hairline studio divider expanding cleanly from center (1.75s .. 3.90s)
+      const ruleP = smoother((tIntro - 1.75) / 2.10);
+      rule.style.opacity = (ruleP * outWords).toFixed(4);
+      rule.style.transformOrigin = '450px 77px';
+      rule.style.transform = `scaleX(${ruleP.toFixed(4)})`;
+
+      // Secondary staggered reveal across 2.35s .. 4.95s ("REIMAGINED")
+      const n2 = r2Paths.length;
+      for (let i = 0; i < n2; i++) {
+        const start = 2.35 + (i / Math.max(1, n2 - 1)) * 1.35;
+        const p = smoother((tIntro - start) / 1.30);
+        r2Paths[i].setAttribute('stroke-dashoffset', ((1 - p) * 100).toFixed(2));
+        r2Paths[i].style.opacity = Math.min(1, p * 1.3).toFixed(3);
+      }
+      const sc2 = 0.955 + smoother((tIntro - 2.1) / 3.0) * 0.045;
+      r2.style.opacity = outWords.toFixed(4);
+      r2.style.transformOrigin = '450px 106px';
       r2.style.transform = `scale(${sc2.toFixed(4)})`;
 
-      // Subtle VFX studio silver sweep gliding smoothly across the wordmark
-      const sx = -260 + smoother((tIntro - 0.55) / 2.65) * 1420;
-      sheen.setAttribute('x1', String(sx - 180));
-      sheen.setAttribute('x2', String(sx + 180));
+      // Slow VFX studio platinum shimmer sweeping continuously across 0.8s .. 5.2s
+      const sx = -320 + smoother((tIntro - 0.80) / 4.40) * 1540;
+      sheen.setAttribute('x1', String(sx - 200));
+      sheen.setAttribute('x2', String(sx + 200));
     },
   };
 }
