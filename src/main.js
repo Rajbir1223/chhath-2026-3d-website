@@ -20,8 +20,8 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches || false;
 const isMobileDevice = isCoarsePointer || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 if (isMobileDevice) document.body.classList.add('mobile-lite');
-configureCutMesh({ anisotropy: isMobileDevice ? 2 : 8, alphaToCoverage: !isMobileDevice });
-setArtScale(isMobileDevice ? 0.54 : 0.85);
+configureCutMesh({ anisotropy: isMobileDevice ? 4 : 8, alphaToCoverage: !isMobileDevice });
+setArtScale(isMobileDevice ? 0.64 : 0.85);
 
 const stageEl = document.getElementById('stage');
 const ov = document.getElementById('ov'), OX = ov.getContext('2d');
@@ -40,7 +40,7 @@ function getElapsedIntroSec() {
   return Math.max(0, (performance.now() - preIntroStartWall) / 1000);
 }
 
-const getWebglDpr = () => Math.min(isMobileDevice ? 1.15 : 1.5, window.devicePixelRatio || 1);
+const getWebglDpr = () => Math.min(isMobileDevice ? 2.0 : 1.5, window.devicePixelRatio || 1);
 const getHudDpr = () => Math.min(1.5, window.devicePixelRatio || 1);
 
 let viewW = Math.max(1, stageEl.clientWidth || window.innerWidth);
@@ -197,7 +197,7 @@ if (realClock) realClock.traverse(o => {
 });
 
 // ---------- Book & Five Spreads (built incrementally so opening animation stays 60fps) ----------
-const texScale = isMobileDevice ? 0.625 : 1;
+const texScale = isMobileDevice ? 0.75 : 1;
 const book = makeBook(coverCanvases(texScale));
 scene.add(book.root);
 await yieldFrame();

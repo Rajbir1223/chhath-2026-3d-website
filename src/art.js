@@ -76,7 +76,7 @@ export function photoCard(img, label, wm, o = {}) {
     rr(x, -w * 0.18, -14, w * 0.36, 30, 5);
     sh(x, tapeCol, 4, INK);
     x.restore();
-  }, { border: o.cutBorder ?? 12, ...o });
+  }, { border: o.cutBorder ?? 12, scale: o.scale ?? Math.max(artScale, 1.05), ...o });
   card.photoSource = img;
   card.photoLabel = label;
   return card;
